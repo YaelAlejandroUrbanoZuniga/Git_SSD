@@ -39,7 +39,9 @@ import { PAGE_FETCH_DELAY_MS } from '../../components/loadingDelays';
 import { moduleIcons } from '../../components/moduleIcons';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { IntelexLevelProgress } from './IntelexLevelProgress';
-import { INTELEX_FINAL_LEVEL } from '../../constants/intelex-levels';
+import {
+  INTELEX_FINAL_LEVEL, isIntelexRecordComplete, isIntelexTimelineComplete,
+} from '../../constants/intelex-levels';
 import { RejectionReasonField, REJECTION_REASON_MIN, isValidRejectionReason } from '../../components/RejectionReasonField';
 import { StageNoteField, isValidStageNote } from '../../components/StageNoteField';
 import { useToast } from '../../context/ToastContext';
@@ -610,6 +612,122 @@ function FormSaveBar({
           message={confirmMessage}
           confirmLabel={label}
           onCancel={() => setConfirming(false)}
+          onConfirm={handleConfirm}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Save bar for the three Intelex Handoff tabs (Record / Timeline / Efficiency):
+ * two actions instead of one, because a ✓ now means "the data backing this tab
+ * is actually complete", not "the user clicked Save" — suppliers are saved
+ * level by level (to see efficiency and advance L1 → L2), so partial saves
+ * must stay possible.
+ *
+ * - **Save progress** — always allowed on valid data (`validate`), never
+ *   advances, never implies a ✓.
+ * - **Save & continue** — same save, but only moves to the next tab
+ *   (`onContinue`) when `isComplete()` says the tab's rule is met on what was
+ *   just saved; otherwise the progress is still saved, the user stays on the
+ *   tab, and `missingMessage()` says what is still missing.
+ */
+function IntelexSaveBar({
+  confirmTitle,
+  confirmMessage,
+  validate = () => null,
+  onSave,
+  isComplete,
+  missingMessage,
+  successTitle,
+  successMessage,
+  onSaved,
+  onContinue,
+}: {
+  confirmTitle: string;
+  confirmMessage: string;
+  validate?: () => ValidationError | null;
+  /** Performs the write against the API; rejects with ApiError on failure. */
+  onSave: () => Promise<TrackerSupplier>;
+  /** Whether the tab's completion rule is met by what is about to be saved. */
+  isComplete: () => boolean;
+  /** What to tell the user when "Save & continue" saved but the rule isn't met. */
+  missingMessage: () => string;
+  successTitle: string;
+  successMessage?: string;
+  /** Applies the fresh supplier the API returned — called after every successful save. */
+  onSaved: (fresh: TrackerSupplier) => void;
+  /** Moves to the next tab — called only when "Save & continue" saved a complete tab. */
+  onContinue: () => void;
+}) {
+  const toast = useToast();
+  const { canWrite } = usePermissions();
+  const [pending, setPending] = useState<'progress' | 'continue' | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function handleClick(mode: 'progress' | 'continue') {
+    const error = validate();
+    if (error) {
+      toast.validationError(error.title, error.message);
+      return;
+    }
+    setPending(mode);
+  }
+
+  async function handleConfirm() {
+    const mode = pending;
+    setPending(null);
+    setSaving(true);
+    try {
+      const fresh = await onSave();
+      onSaved(fresh);
+      if (mode !== 'continue') {
+        toast.success('Progress saved', successMessage);
+      } else if (isComplete()) {
+        toast.success(successTitle, successMessage);
+        onContinue();
+      } else {
+        toast.warning('Saved — this tab is not complete yet', missingMessage());
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.isPermissionDenied) toast.permissionError();
+      else if (err instanceof ApiError && err.isUserFixable) {
+        toast.validationError('The server rejected this change', err.message);
+      } else {
+        toast.systemError(err instanceof ApiError ? err.message : 'The changes could not be saved.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!canWrite) return null;
+
+  return (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+        <button
+          onClick={() => handleClick('progress')}
+          disabled={saving}
+          style={{ padding: '8px 20px', fontSize: 13, fontWeight: 700, border: `1px solid ${NEUTRAL_COLORS.border}`, borderRadius: 6, backgroundColor: BRAND_COLORS.cards, color: '#000000', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.6 : 1 }}
+        >
+          {saving && pending === 'progress' ? 'Saving…' : 'Save progress'}
+        </button>
+        <button
+          onClick={() => handleClick('continue')}
+          disabled={saving}
+          style={{ padding: '8px 20px', fontSize: 13, fontWeight: 700, border: 'none', borderRadius: 6, backgroundColor: BRAND_COLORS.accentRed, color: BRAND_COLORS.cards, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.6 : 1 }}
+        >
+          {saving && pending === 'continue' ? 'Saving…' : 'Save & continue'}
+        </button>
+      </div>
+      {pending && (
+        <ConfirmDialog
+          title={confirmTitle}
+          message={confirmMessage}
+          confirmLabel={pending === 'continue' ? 'Save & continue' : 'Save progress'}
+          onCancel={() => setPending(null)}
           onConfirm={handleConfirm}
         />
       )}
@@ -1778,12 +1896,12 @@ function TabSEVisit({ supplier, onComplete }: { supplier: TrackerSupplier; onCom
 }
 
 // ── Intelex Handoff tabs ───────────────────────────────────────────────────
-
-function markIntelexComplete(s: TrackerSupplier, key: 'record' | 'timeline' | 'efficiency') {
-  const tabs = s.intelexTabsCompleted ?? { record: false, timeline: false, efficiency: false };
-  tabs[key] = true;
-  s.intelexTabsCompleted = tabs;
-}
+// A ✓ (`intelexTabsCompleted`) is derived by the backend from the saved data
+// (domain/intelexLevels.deriveIntelexTabFlags) and comes back on every fetch —
+// nothing here ever sets it. `isIntelexRecordComplete`/`isIntelexTimelineComplete`
+// (the frontend mirror, `constants/intelex-levels.ts`) only decide, locally and
+// before the round-trip, whether "Save & continue" may advance and what to tell
+// the user when it can't.
 
 const intelexDaysColor = (d: number) => (d <= 30 ? '#6ABF4B' : d <= 60 ? '#D4A017' : BRAND_COLORS.accentRed);
 
@@ -1814,33 +1932,40 @@ const INTELEX_LEVELS: { key: string; label: string }[] = [
 // Greyed style for a "Real" date input that is not yet reachable in the sequence.
 const lockedDateStyle: React.CSSProperties = { ...selectStyle, backgroundColor: NEUTRAL_COLORS.panelBg, color: '#9CA3AF', cursor: 'not-allowed' };
 
-function TabIntelexRecord({ supplier, onComplete }: { supplier: TrackerSupplier; onComplete: (fresh: TrackerSupplier) => void }) {
+function TabIntelexRecord({
+  supplier, onSaved, onContinue,
+}: { supplier: TrackerSupplier; onSaved: (fresh: TrackerSupplier) => void; onContinue: () => void }) {
   const [creationDate, setCreationDate] = useState(supplier.intelex_recordCreationDate || '');
   const [recordNumber, setRecordNumber] = useState(supplier.intelex_investigateRecordNumber || '');
   const preEvalRef = supplier.preEvalStartDate || supplier.prelim_startDate;
   const days = daysBetween(preEvalRef, creationDate);
 
+  // No required fields — Save progress saves whatever is filled so far. Only a
+  // business-rule violation on what WAS entered blocks the save.
   function validate() {
-    const gaps = requiredFields([
-      ...missing('Record creation date', creationDate),
-      ...missing('Investigate record number', recordNumber),
-    ]);
-    if (gaps) return gaps;
-    // Business rule: the Intelex record can't predate the pre-evaluation it comes from.
     if (days != null && days < 0) {
       return ruleViolation('"Record creation date" cannot be earlier than the pre-evaluation start date. Correct the date and save again.');
     }
     return null;
   }
 
-  async function handleSave() {
-    const ok = await saveSupplier(supplier, s => {
+  function isComplete() {
+    return isIntelexRecordComplete({ recordCreationDate: creationDate || null, investigateRecordNumber: recordNumber || null });
+  }
+
+  function missingMessage() {
+    const gaps = [
+      !creationDate.trim() && 'Record creation date',
+      !recordNumber.trim() && 'Investigate record number',
+    ].filter(Boolean) as string[];
+    return `Still missing: ${gaps.join(', ')}.`;
+  }
+
+  function handleSave() {
+    return saveSupplier(supplier, s => {
       s.intelex_recordCreationDate = creationDate || null;
       s.intelex_investigateRecordNumber = recordNumber || null;
-      markIntelexComplete(s, 'record');
     });
-    onComplete(ok);
-    return ok;
   }
 
   return (
@@ -1861,20 +1986,25 @@ function TabIntelexRecord({ supplier, onComplete }: { supplier: TrackerSupplier;
         </div>
         <span style={{ fontSize: 12, color: BRAND_COLORS.sidebar }}>Calculated automatically from the pre-evaluation start date.</span>
       </div>
-      <FormSaveBar
-        label="Save & Continue"
+      <IntelexSaveBar
         confirmTitle="Save Intelex record?"
-        confirmMessage={`This links ${supplier.name} to Intelex record ${recordNumber || '—'} and marks the Record tab as complete.`}
+        confirmMessage={`This saves the Record tab's entered fields for ${supplier.name}.`}
         validate={validate}
         onSave={handleSave}
+        isComplete={isComplete}
+        missingMessage={missingMessage}
         successTitle="Intelex record saved"
         successMessage={`Record number ${recordNumber} created on ${creationDate}.`}
+        onSaved={onSaved}
+        onContinue={onContinue}
       />
     </ParkingCard>
   );
 }
 
-function TabIntelexTimeline({ supplier, onComplete }: { supplier: TrackerSupplier; onComplete: (fresh: TrackerSupplier) => void }) {
+function TabIntelexTimeline({
+  supplier, onSaved, onContinue,
+}: { supplier: TrackerSupplier; onSaved: (fresh: TrackerSupplier) => void; onContinue: () => void }) {
   const [vals, setVals] = useState<Record<string, string>>({
     investigateExpected: supplier.intelex_investigateExpected || '', investigateReal: supplier.intelex_investigateReal || '',
     l0Expected: supplier.intelex_l0Expected || '', l0Real: supplier.intelex_l0Real || '',
@@ -1908,8 +2038,20 @@ function TabIntelexTimeline({ supplier, onComplete }: { supplier: TrackerSupplie
     return null;
   }
 
-  async function handleSave() {
-    const ok = await saveSupplier(supplier, s => {
+  function isComplete() {
+    return isIntelexTimelineComplete(vals);
+  }
+
+  function missingMessage() {
+    const gaps = INTELEX_LEVELS.flatMap(lvl => [
+      !vals[`${lvl.key}Expected`]?.trim() && `${lvl.label} Expected`,
+      !vals[`${lvl.key}Real`]?.trim() && `${lvl.label} Real`,
+    ].filter(Boolean)) as string[];
+    return `Still missing: ${gaps.join(', ')}.`;
+  }
+
+  function handleSave() {
+    return saveSupplier(supplier, s => {
       s.intelex_investigateExpected = vals.investigateExpected || null; s.intelex_investigateReal = vals.investigateReal || null;
       s.intelex_l0Expected = vals.l0Expected || null; s.intelex_l0Real = vals.l0Real || null;
       s.intelex_l1Expected = vals.l1Expected || null; s.intelex_l1Real = vals.l1Real || null;
@@ -1918,10 +2060,7 @@ function TabIntelexTimeline({ supplier, onComplete }: { supplier: TrackerSupplie
       s.intelex_l4Expected = vals.l4Expected || null; s.intelex_l4Real = vals.l4Real || null;
       // Efficiency is NOT sent: the backend recomputes all six values from these
       // dates on every save, and the response carries them back.
-      markIntelexComplete(s, 'timeline');
     });
-    onComplete(ok);
-    return ok;
   }
 
   return (
@@ -1968,34 +2107,35 @@ function TabIntelexTimeline({ supplier, onComplete }: { supplier: TrackerSupplie
           </div>
         );
       })}
-      <FormSaveBar
-        label="Save & Continue"
+      <IntelexSaveBar
         confirmTitle="Save Intelex timeline?"
-        confirmMessage={`This saves the expected and real dates entered so far for ${supplier.name}, updates the derived efficiency, and marks the Timeline tab as complete.`}
+        confirmMessage={`This saves the expected and real dates entered so far for ${supplier.name} and updates the derived efficiency.`}
         validate={validate}
         onSave={handleSave}
+        isComplete={isComplete}
+        missingMessage={missingMessage}
         successTitle="Intelex timeline saved"
+        onSaved={onSaved}
+        onContinue={onContinue}
       />
     </ParkingCard>
   );
 }
 
-function TabIntelexEfficiency({ supplier, onComplete }: { supplier: TrackerSupplier; onComplete: (fresh: TrackerSupplier) => void }) {
-  // Efficiency is derived and stored by the backend from the Timeline dates —
-  // this tab reads the persisted values (never its own arithmetic, so it can't
-  // disagree with the read-only card). Saving here only records that it was
-  // reviewed. Values refresh on the fetch that follows a Timeline save.
+/**
+ * Pure display: Efficiency has no fields of its own and no ✓ of its own either
+ * — its checkmark is literally the Timeline's (`isIntelexEfficiencyComplete`),
+ * so there is nothing here for the user to "complete". Values refresh on the
+ * fetch that follows a Timeline save; this tab reads the persisted values
+ * straight off the wire (never its own arithmetic, so it can't disagree with
+ * the read-only card).
+ */
+function TabIntelexEfficiency({ supplier }: { supplier: TrackerSupplier }) {
   const rows = INTELEX_EFF_LEVELS.map(({ key, field }) => ({
     key,
     frac: supplier[field] as number | null,
   }));
   const global = supplier.intelex_efficiencyGlobal;
-
-  async function handleSave() {
-    const ok = await saveSupplier(supplier, s => { markIntelexComplete(s, 'efficiency'); });
-    onComplete(ok);
-    return ok;
-  }
 
   return (
     <ParkingCard title="Intelex Handoff — Efficiency">
@@ -2021,13 +2161,6 @@ function TabIntelexEfficiency({ supplier, onComplete }: { supplier: TrackerSuppl
         <span style={{ fontSize: 13, fontWeight: 800, color: '#000000' }}>Global</span>
         <IntelexEffBar frac={global} />
       </div>
-
-      <FormSaveBar
-        confirmTitle="Mark efficiency as reviewed?"
-        confirmMessage={`This confirms the derived efficiency for ${supplier.name} and marks the Efficiency tab as complete. Values update automatically from the Timeline.`}
-        onSave={handleSave}
-        successTitle="Intelex efficiency reviewed"
-      />
     </ParkingCard>
   );
 }
@@ -2361,8 +2494,16 @@ export function SupplierDetailBody({ supplier: initialSupplier, origin = 'tracke
   // enforces the same rule): from L3 on the KPI is met and the supplier is only
   // monitored, still editable, until L4 is captured.
   const hasFinalLevelReal = !!supplier.intelex_l4Real?.trim();
+  // Names exactly which tab(s) are missing — Efficiency is derived from
+  // Timeline, so the two are usually tied, but Record is independent and can
+  // be the only one still open.
+  const incompleteIntelexTabs = [
+    !intelexTabs.record && 'Record',
+    !intelexTabs.timeline && 'Timeline',
+    !intelexTabs.efficiency && 'Efficiency',
+  ].filter(Boolean) as string[];
   const intelexMissing = [
-    !allIntelexComplete && 'complete Record, Timeline and Efficiency',
+    incompleteIntelexTabs.length > 0 && `complete ${incompleteIntelexTabs.join(', ')}`,
     !hasFinalLevelReal && `capture the ${INTELEX_FINAL_LEVEL} Real date in Timeline`,
   ].filter(Boolean);
   const intelexMoveTitle = intelexMissing.length > 0
@@ -2832,9 +2973,13 @@ export function SupplierDetailBody({ supplier: initialSupplier, origin = 'tracke
         </>
       ) : !isReadOnly && isIntelex ? (
         <>
-          {activeTab === 'intelex_record' && <TabIntelexRecord supplier={supplier} onComplete={(fresh) => { applyFresh(fresh); setActiveTab('intelex_timeline'); }} />}
-          {activeTab === 'intelex_timeline' && <TabIntelexTimeline supplier={supplier} onComplete={(fresh) => { applyFresh(fresh); setActiveTab('intelex_efficiency'); }} />}
-          {activeTab === 'intelex_efficiency' && <TabIntelexEfficiency supplier={supplier} onComplete={(fresh) => applyFresh(fresh)} />}
+          {activeTab === 'intelex_record' && (
+            <TabIntelexRecord supplier={supplier} onSaved={applyFresh} onContinue={() => setActiveTab('intelex_timeline')} />
+          )}
+          {activeTab === 'intelex_timeline' && (
+            <TabIntelexTimeline supplier={supplier} onSaved={applyFresh} onContinue={() => setActiveTab('intelex_efficiency')} />
+          )}
+          {activeTab === 'intelex_efficiency' && <TabIntelexEfficiency supplier={supplier} />}
         </>
       ) : (
         <>

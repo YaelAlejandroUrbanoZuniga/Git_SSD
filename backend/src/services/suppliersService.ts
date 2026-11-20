@@ -3,7 +3,9 @@ import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
 import { COMMODITIES, todayISO, type Commodity, type ImmexAnswer } from '../domain/constants';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../domain/errors';
-import { deriveIntelexLevelBy, INTELEX_LEVEL_SEQUENCE } from '../domain/intelexLevels';
+import {
+  deriveIntelexLevelBy, deriveIntelexTabFlags, INTELEX_LEVEL_SEQUENCE, type IntelexTabData,
+} from '../domain/intelexLevels';
 import {
   calcIntelexGlobalEfficiency,
   calcIntelexLevelEfficiency,
@@ -501,13 +503,10 @@ export async function updateSupplier(
         if ('visit' in tabs) supplierEval.tabVisit = tabs.visit;
       }
     } else if (key === 'intelexTabsCompleted') {
-      if (value && typeof value === 'object') {
-        const tabs = value as Record<string, boolean>;
-        intelex.hasTabs = true;
-        if ('record' in tabs) intelex.tabRecord = tabs.record;
-        if ('timeline' in tabs) intelex.tabTimeline = tabs.timeline;
-        if ('efficiency' in tabs) intelex.tabEfficiency = tabs.efficiency;
-      }
+      // Accepted, never written: record/timeline/efficiency are derived below
+      // from the saved dates (domain/intelexLevels.deriveIntelexTabFlags), the
+      // same rule the mapper applies on every GET — a client-sent ✓ the data
+      // does not support can no longer get written.
     } else if (key === 'intelexSaved') {
       intelex.saved = value;
     } else if (SUPPLIER_EVAL_FIELDS.has(key)) {
@@ -592,10 +591,13 @@ export async function updateSupplier(
   // recompute too — hence its own flag rather than reusing the one above.
   const touchesIntelexDates = touchesIntelexReal
     || INTELEX_EFFICIENCY_LEVELS.some(l => l.expectedKey in intelex);
-  // The stored row completes the patch: a level scores from whichever of its two
-  // dates the patch carries plus whatever is already on file. Read once, before
-  // the transaction, and shared by both derivations below.
-  const existingIntelex = touchesIntelexDates
+  // The Record tab's ✓ needs both its fields even when only one is patched now
+  // (e.g. the number arrives in a later save than the date).
+  const touchesIntelexRecordFields = 'recordCreationDate' in intelex || 'investigateRecordNumber' in intelex;
+  // The stored row completes the patch: a level (or the Record tab) scores from
+  // whichever of its fields the patch carries plus whatever is already on file.
+  // Read once, before the transaction, and shared by every derivation below.
+  const existingIntelex = (touchesIntelexDates || touchesIntelexRecordFields)
     ? ((await prisma.intelexData.findUnique({ where: { supplierId: id } })) ?? null)
     : null;
   if (touchesIntelexReal) {
@@ -643,6 +645,21 @@ export async function updateSupplier(
     );
     INTELEX_EFFICIENCY_LEVELS.forEach((l, i) => { intelex[l.efficiencyKey] = levelEfficiencies[i]; });
     intelex[INTELEX_EFFICIENCY_GLOBAL_KEY] = calcIntelexGlobalEfficiency(levelEfficiencies);
+  }
+
+  // ── Intelex Handoff tab checkmarks ──────────────────────────────────────
+  // record/timeline/efficiency are never trusted from the client (see the
+  // intelexTabsCompleted branch above) — recomputed here from the merged
+  // existing + patched row with the SAME helper `toSupplierDTO` uses for every
+  // GET, so a PATCH and the GET that follows it can never disagree about which
+  // tabs are complete.
+  if (touchesIntelexDates || touchesIntelexRecordFields) {
+    const merged = { ...((existingIntelex as Record<string, unknown> | null) ?? {}), ...intelex };
+    const flags = deriveIntelexTabFlags(merged as IntelexTabData);
+    intelex.hasTabs = true;
+    intelex.tabRecord = flags.record;
+    intelex.tabTimeline = flags.timeline;
+    intelex.tabEfficiency = flags.efficiency;
   }
 
   // The fields this save really writes. Every key that survived the loop above

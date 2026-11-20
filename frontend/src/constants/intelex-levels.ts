@@ -67,3 +67,61 @@ export function isIntelexMonitoringLevel(level: string | null | undefined): bool
 export function intelexLevelsOfPhase(phase: IntelexPhase): IntelexLevel[] {
   return INTELEX_HANDOFF_LEVELS.filter(level => intelexPhaseOf(level) === phase);
 }
+
+// ── Tab checkmarks — derived, never client-set ─────────────────────────────
+// Mirrors the backend's `domain/intelexLevels.ts` tab-completion rule (separate
+// deploys, no shared code — see the phases comment above): a ✓ means "every
+// required field of this tab is filled", not "the user clicked Save". The
+// frontend uses this ONLY to decide whether "Save & continue" may advance and
+// what to tell the user when it can't — the real ✓ always comes back from the
+// server on the next fetch (`TrackerSupplier.intelexTabsCompleted`), since the
+// backend is what persists and re-derives it.
+
+/** Every Timeline field pair, in sequence order — the unprefixed `intelex_*` key names. */
+export const INTELEX_LEVEL_SEQUENCE: { expectedKey: string; realKey: string; label: string }[] = [
+  { expectedKey: 'investigateExpected', realKey: 'investigateReal', label: 'Investigate' },
+  { expectedKey: 'l0Expected', realKey: 'l0Real', label: 'L0' },
+  { expectedKey: 'l1Expected', realKey: 'l1Real', label: 'L1' },
+  { expectedKey: 'l2Expected', realKey: 'l2Real', label: 'L2' },
+  { expectedKey: 'l3Expected', realKey: 'l3Real', label: 'L3' },
+  { expectedKey: 'l4Expected', realKey: 'l4Real', label: 'L4' },
+];
+
+/** The fields `deriveIntelexTabFlags` reads: the Record tab's two fields plus every Timeline date. */
+export type IntelexTabFlagInput = Partial<Record<string, string | null>> & {
+  recordCreationDate?: string | null;
+  investigateRecordNumber?: string | null;
+};
+
+/** A real 'YYYY-MM-DD' day — same rule as the backend's `realDay` (an ISO instant also qualifies). */
+function hasIntelexDay(value: string | null | undefined): boolean {
+  if (typeof value !== 'string') return false;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value.trim().slice(0, 10));
+}
+
+/** Record ✓ rule: both required fields captured. */
+export function isIntelexRecordComplete(data: IntelexTabFlagInput | null | undefined): boolean {
+  if (!data) return false;
+  return hasIntelexDay(data.recordCreationDate) && !!data.investigateRecordNumber?.trim();
+}
+
+/**
+ * Timeline ✓ rule: every level Investigate → L4 has BOTH its Expected and Real
+ * date. Efficiency reuses this same predicate: it is derived from the
+ * Timeline, never reviewed on its own.
+ */
+export function isIntelexTimelineComplete(data: IntelexTabFlagInput | null | undefined): boolean {
+  if (!data) return false;
+  return INTELEX_LEVEL_SEQUENCE.every(l => hasIntelexDay(data[l.expectedKey]) && hasIntelexDay(data[l.realKey]));
+}
+
+/** Efficiency ✓ rule — literally the Timeline rule. */
+export const isIntelexEfficiencyComplete = isIntelexTimelineComplete;
+
+/** The three tab checkmarks, derived together so every caller agrees on the same rule. */
+export function deriveIntelexTabFlags(
+  data: IntelexTabFlagInput | null | undefined,
+): { record: boolean; timeline: boolean; efficiency: boolean } {
+  const timeline = isIntelexTimelineComplete(data);
+  return { record: isIntelexRecordComplete(data), timeline, efficiency: timeline };
+}

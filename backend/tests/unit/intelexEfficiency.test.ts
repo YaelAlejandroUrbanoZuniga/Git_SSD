@@ -208,7 +208,9 @@ describe('Intelex efficiency persistence (updateSupplier)', () => {
     const update = upsertUpdate();
     expect(update).not.toHaveProperty('efficiencyL0');
     expect(update).not.toHaveProperty('efficiencyGlobal');
-    // No date moved ⇒ no need to read the stored row at all.
-    expect(mock.intelexData.findUnique).not.toHaveBeenCalled();
+    // The Record field alone still reads the stored row — needed to derive the
+    // Record tab's ✓ against whatever date it already has on file (§2.2d) — but
+    // never touches efficiency, which stays untouched by a date-less patch.
+    expect(mock.intelexData.findUnique).toHaveBeenCalledWith({ where: { supplierId: 'ps1' } });
   });
 });

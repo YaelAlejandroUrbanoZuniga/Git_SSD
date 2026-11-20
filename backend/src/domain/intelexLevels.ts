@@ -16,21 +16,27 @@
 export type IntelexRealKey =
   | 'investigateReal' | 'l0Real' | 'l1Real' | 'l2Real' | 'l3Real' | 'l4Real';
 
+export type IntelexExpectedKey =
+  | 'investigateExpected' | 'l0Expected' | 'l1Expected' | 'l2Expected' | 'l3Expected' | 'l4Expected';
+
 /** The level before any Real is captured — also the DB default of `currentLevel`. */
 export const INTELEX_BASE_LEVEL = 'Investigate';
 
 /**
- * Level order. `realKey` is the IntelexData column holding that level's "Real"
- * date (post prefix-strip, i.e. the wire's `intelex_l0Real` → `l0Real`), `label`
- * is how the level is named in user-facing errors.
+ * Level order. `realKey`/`expectedKey` are the IntelexData columns holding that
+ * level's "Real"/"Expected" date (post prefix-strip, i.e. the wire's
+ * `intelex_l0Real` → `l0Real`), `label` is how the level is named in
+ * user-facing errors.
  */
-export const INTELEX_LEVEL_SEQUENCE: { realKey: IntelexRealKey; label: string; level: string }[] = [
-  { realKey: 'investigateReal', label: 'Investigate', level: 'Investigate' },
-  { realKey: 'l0Real', label: 'L0', level: 'L0' },
-  { realKey: 'l1Real', label: 'L1', level: 'L1' },
-  { realKey: 'l2Real', label: 'L2', level: 'L2' },
-  { realKey: 'l3Real', label: 'L3', level: 'L3' },
-  { realKey: 'l4Real', label: 'L4', level: 'L4' },
+export const INTELEX_LEVEL_SEQUENCE: {
+  realKey: IntelexRealKey; expectedKey: IntelexExpectedKey; label: string; level: string;
+}[] = [
+  { realKey: 'investigateReal', expectedKey: 'investigateExpected', label: 'Investigate', level: 'Investigate' },
+  { realKey: 'l0Real', expectedKey: 'l0Expected', label: 'L0', level: 'L0' },
+  { realKey: 'l1Real', expectedKey: 'l1Expected', label: 'L1', level: 'L1' },
+  { realKey: 'l2Real', expectedKey: 'l2Expected', label: 'L2', level: 'L2' },
+  { realKey: 'l3Real', expectedKey: 'l3Expected', label: 'L3', level: 'L3' },
+  { realKey: 'l4Real', expectedKey: 'l4Expected', label: 'L4', level: 'L4' },
 ];
 
 /** The Real-date columns, for a Prisma `select`. */
@@ -150,4 +156,60 @@ export function hasIntelexReal(
   realKey: IntelexRealKey,
 ): boolean {
   return realDay(intelexData?.[realKey]) !== null;
+}
+
+// ── Tab checkmarks — derived, never client-set ─────────────────────────────
+// A ✓ means "every required field of this tab is filled and saved", not "the
+// user clicked Save" — suppliers are saved level by level (to see efficiency
+// and advance L1 → L2), so partial saves are normal and must not earn a ✓.
+// This is the ONE place that answers "is this tab complete", reused by both
+// `suppliersService.updateSupplier` (so a save can't persist a stale ✓) and
+// `supplierMapper.toSupplierDTO` (so a GET re-derives it regardless of what is
+// stored — a stale column, a client-sent flag, or data written by the Excel
+// importer can never show a ✓ the data does not support).
+// Mirrored in `frontend/src/constants/intelex-levels.ts` (separate deploys, no
+// shared code — see the phases comment above).
+
+/** The Record tab's two required fields — the input `deriveIntelexTabFlags` needs. */
+export type IntelexRecordFields = {
+  recordCreationDate?: string | null;
+  investigateRecordNumber?: string | null;
+};
+
+/** Every field `deriveIntelexTabFlags` reads: the Record fields plus all twelve Timeline dates. */
+export type IntelexTabData = IntelexRecordFields
+  & Partial<Record<IntelexRealKey | IntelexExpectedKey, string | null>>;
+
+/** Record ✓ rule: both required fields captured (a real day for the date, free text for the number). */
+export function isIntelexRecordComplete(data: IntelexRecordFields | null | undefined): boolean {
+  if (!data) return false;
+  return realDay(data.recordCreationDate) !== null
+    && typeof data.investigateRecordNumber === 'string'
+    && data.investigateRecordNumber.trim().length > 0;
+}
+
+/**
+ * Timeline ✓ rule: every level Investigate → L4 has BOTH its Expected and Real
+ * date — not just the Real the sequencing rule requires. Efficiency reuses this
+ * same predicate (`isIntelexEfficiencyComplete`): it is derived from the
+ * Timeline, never reviewed on its own, so the two can never disagree.
+ */
+export function isIntelexTimelineComplete(
+  data: Partial<Record<IntelexRealKey | IntelexExpectedKey, string | null>> | null | undefined,
+): boolean {
+  if (!data) return false;
+  return INTELEX_LEVEL_SEQUENCE.every(
+    l => realDay(data[l.expectedKey]) !== null && realDay(data[l.realKey]) !== null,
+  );
+}
+
+/** Efficiency ✓ rule — literally the Timeline rule (see `isIntelexTimelineComplete`). */
+export const isIntelexEfficiencyComplete = isIntelexTimelineComplete;
+
+/** The three tab checkmarks, derived together so every caller agrees on the same rule. */
+export function deriveIntelexTabFlags(
+  data: IntelexTabData | null | undefined,
+): { record: boolean; timeline: boolean; efficiency: boolean } {
+  const timeline = isIntelexTimelineComplete(data);
+  return { record: isIntelexRecordComplete(data), timeline, efficiency: timeline };
 }

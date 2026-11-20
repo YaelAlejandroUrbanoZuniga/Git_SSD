@@ -274,7 +274,8 @@ gated. Covered:
 | `pages/tracker/MRLRequirementDetail.tsx` | **Save changes** and **Delete** (the whole header action group) |
 | `pages/strategy/StrategyPage.tsx` (`DrilldownView`) | **Edit** (needs-by-year) button |
 | `pages/tracker/TrackerSupplierDetail.tsx` (`SupplierDetailBody`) | the entire write action bar — **Delete supplier**, **Move to / Move stage** (all stages), **Send to Blacklisted** |
-| `pages/tracker/TrackerSupplierDetail.tsx` (`FormSaveBar`) | the per-tab **Save** button — every tab form on the supplier detail goes through this one component, so one gate covers all of them |
+| `pages/tracker/TrackerSupplierDetail.tsx` (`FormSaveBar`) | the per-tab **Save** button — every tab form on the supplier detail goes through this one component (except the three Intelex tabs below), so one gate covers all of them |
+| `pages/tracker/TrackerSupplierDetail.tsx` (`IntelexSaveBar`) | Intelex Record/Timeline's **Save progress** / **Save & continue** buttons — same `canWrite` gate as `FormSaveBar`, see "Intelex tab checkmarks" |
 
 Read-only / navigation controls (view detail, filters, search, pagination, Notes panel view,
 `SuppliersDetail` which already renders `origin='suppliers'` read-only) are left visible —
@@ -518,8 +519,40 @@ holds the level order (`INTELEX_LEVELS`, `INTELEX_HANDOFF_LEVELS` without `Compl
 is independent of `STRATEGY_ACHIEVED_LEVEL` from `utils/strategy-helpers.ts` (L3), which
 drives only the Strategy KPI criterion (Dashboard cards, `StrategyPage`) — no
 phase/monitoring logic reads it. The detail's **Move to** button for Intelex Handoff is
-disabled until Record/Timeline/Efficiency are saved **and** `intelex_l4Real` is set; its
-tooltip lists what is missing. The backend enforces the same L4 rule (409).
+disabled until Record/Timeline/Efficiency are **complete** (derived from the saved data,
+not from clicking Save — see "Intelex tab checkmarks" below) **and** `intelex_l4Real` is
+set; its tooltip names exactly which of the three tabs is still open. The backend
+enforces the same L4 rule (409).
+
+### Intelex tab checkmarks — "Save progress" vs. "Save & continue"
+
+A tab's ✓ (`supplier.intelexTabsCompleted`) is **derived by the backend** from the saved
+dates/fields (`domain/intelexLevels.deriveIntelexTabFlags`, see
+[backend/README.md §2.2d](../backend/README.md)) and comes back on the next fetch —
+nothing in `TrackerSupplierDetail.tsx` sets it directly any more. GSM saves Intelex
+level by level (to see efficiency and advance L1 → L2), so partial saves have to stay
+possible without earning a ✓ they don't support.
+
+Record, Timeline and Efficiency each expose **two actions** through the shared
+`IntelexSaveBar` (replacing the single-button `FormSaveBar` these three used before):
+
+- **Save progress** — always allowed on valid data (the tab's `validate()`, unchanged:
+  only a business-rule violation on what *was* entered blocks it — e.g. a date earlier
+  than the pre-eval start, or than the record creation date). Never advances, never
+  implies a ✓.
+- **Save & continue** — the same save, but it only moves to the next tab when the
+  tab's completion rule is met on what was just saved (checked locally with the
+  frontend mirror, `isIntelexRecordComplete`/`isIntelexTimelineComplete` in
+  `constants/intelex-levels.ts`); otherwise the progress is still saved, the user stays
+  on the tab, and a toast names exactly which fields are still missing.
+
+**Record** dropped its required-field validation (`creationDate`/`recordNumber` used to
+block *any* save) — those two fields now gate only the ✓ and the advance, the same as
+Timeline already did. **Efficiency** has no fields and no action of its own any more: its
+✓ is literally Timeline's (`isIntelexEfficiencyComplete === isIntelexTimelineComplete`),
+so `TabIntelexEfficiency` is now pure display — it reads `intelex_efficiencyL0..L4`/
+`efficiencyGlobal` straight off the wire, like `TabROIntelexEfficiency`, keeping only the
+"derived automatically" banner the read-only version doesn't need.
 
 **Completed has two sections** (`TrackerCompleted`), sharing one search + Commodity/Buyer
 filter set: **Ready for use – monitoring (L2–L4)** — ACTIVE Intelex Handoff suppliers at
@@ -549,8 +582,9 @@ planned-vs-actual ratio measured from the record creation date, which in practic
 only ever showed 0% or 100%.
 
 **The frontend reads, it does not compute.** `TabROIntelexEfficiency` (read-only) and
-`TabIntelexEfficiency` (the editable tab, which only marks the tab reviewed) both
-render `supplier.intelex_efficiencyL0..L4` and `intelex_efficiencyGlobal` straight
+`TabIntelexEfficiency` (the editable tab — pure display now, no action of its own; see
+"Intelex tab checkmarks" above) both render `supplier.intelex_efficiencyL0..L4` and
+`intelex_efficiencyGlobal` straight
 from the wire, so the two cards and the database can't disagree. All six fields are on
 the `PATCH_DENYLIST` alongside `intelex_currentLevel` — saving the Timeline sends only
 the dates, and the backend's response carries the recomputed scores back.

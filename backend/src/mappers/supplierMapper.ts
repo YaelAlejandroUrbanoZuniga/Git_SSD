@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { hasExternalFormData } from '../domain/externalFormGate';
 import { isExcelMigrated } from '../domain/supplierOrigin';
+import { deriveIntelexTabFlags } from '../domain/intelexLevels';
 
 // Prisma include to rebuild the flat TrackerSupplier object.
 export const supplierInclude = {
@@ -250,10 +251,11 @@ export function toSupplierDTO(s: SupplierWithRelations): Record<string, unknown>
         ? { competitiveness: se.tabCompetitiveness, fundamentals: se.tabFundamentals, visit: se.tabVisit }
         : null,
 
-    intelexTabsCompleted:
-      ix?.hasTabs
-        ? { record: ix.tabRecord, timeline: ix.tabTimeline, efficiency: ix.tabEfficiency }
-        : null,
+    // Derived from the stored dates (domain/intelexLevels.deriveIntelexTabFlags),
+    // never read straight off TabRecord/TabTimeline/TabEfficiency — those columns
+    // can lag (a client write, imported data) and would show a ✓ the data does
+    // not support. `hasTabs` only gates null (never touched) vs. an object.
+    intelexTabsCompleted: ix?.hasTabs ? deriveIntelexTabFlags(ix) : null,
     intelexSaved: ix?.saved ?? false,
     // Explicit Intelex sub-status (Investigate…L4/Completed). Derived and
     // persisted by the backend from the captured "Real" dates; read-only wire

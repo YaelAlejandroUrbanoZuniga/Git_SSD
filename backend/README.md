@@ -659,6 +659,56 @@ never disagree with the stored dates. The frontend reads them back through the m
 mirrors the formula locally for a live preview of unsaved dates, and says so.
 Covered by `tests/unit/intelexEfficiency.test.ts`.
 
+### 2.2d Intelex tab checkmarks — derived, not client-set
+
+> **Behavior change (2026-11-20).** A tab's ✓ (`intelexTabsCompleted.record` /
+> `.timeline` / `.efficiency`) used to be whatever the client sent on save —
+> "Save & Continue" set it `true` unconditionally, even with only some levels
+> dated, and the Excel importer did the same (`backend/data-import/parse.ts`,
+> §7). A ✓ now means **the required data for that tab is actually there**, not
+> "the user clicked Save" — GSM saves Intelex level by level (to see
+> efficiency and advance L1 → L2), so partial saves have to stay possible
+> without earning a ✓ they don't support.
+
+`domain/intelexLevels.ts` (the same module as §2.2b) owns the rule, reusing
+`INTELEX_LEVEL_SEQUENCE` — now also carrying each level's `expectedKey`
+alongside its `realKey`:
+
+- `isIntelexRecordComplete(data)` — Record ✓: both `recordCreationDate` and
+  `investigateRecordNumber` captured.
+- `isIntelexTimelineComplete(data)` — Timeline ✓: **every** level Investigate →
+  L4 has **both** its Expected and Real date, not just the Real the sequencing
+  rule in §2.2b requires.
+- `isIntelexEfficiencyComplete` — literally `isIntelexTimelineComplete`:
+  efficiency is derived from the Timeline (§2.2c) and is never reviewed on its
+  own, so the two checkmarks can never disagree.
+- `deriveIntelexTabFlags(data)` — the three above, together, so every caller
+  reads the same rule.
+
+**Two callers, same answer, every time:**
+
+- `supplierMapper.toSupplierDTO` calls `deriveIntelexTabFlags(ix)` on every
+  `GET` — it **never** reads the stored `TabRecord`/`TabTimeline`/`TabEfficiency`
+  columns directly, so a stale column (an old client write, data written
+  straight into the DB, the Excel importer's own heuristic — §7) can no longer
+  surface a ✓ the data does not support.
+- `suppliersService.updateSupplier` recomputes and persists the same three
+  columns (plus `hasTabs`) on every save that touches a Record field or a
+  Timeline date, merging the patch over the stored row exactly like the
+  sequencing/efficiency derivations above — so a direct SQL read agrees with
+  the mapper too. The `intelexTabsCompleted` patch key is still **accepted**
+  (so an older client payload doesn't 400) but **never written** — whatever the
+  client sends for it has no effect.
+
+The DB columns are unchanged (no schema change) — they just stopped being a
+second, drift-prone source of truth. Covered by
+`tests/unit/intelexTabCompletion.test.ts` (the helper directly: empty, partial,
+missing-Expected-only, missing-Real-only, complete; plus `toSupplierDTO`
+against a row carrying stale `true` flags). The frontend mirrors the three
+predicates in `constants/intelex-levels.ts` (separate deploys, no shared code,
+same as §2.2b) to decide locally whether "Save & continue" may advance — the
+authoritative ✓ always comes back from this module on the next fetch.
+
 **Index: `IX_SupplierHistory_Date_ToStage`.** `getStageSnapshot`/`getWeeklyDiff` both
 filter `T_Supplier_History` on `date` (`<=`, or `>`+`<=` for the diff window) **and**
 `FK_StageTo IS NOT NULL` (the condition that isolates stage-defining entries from the
@@ -1893,15 +1943,16 @@ carrying prose ("598 globally", "26 Years") yield their first number or null. Ex
 become `YYYY-MM-DD` (`TBD`/`TBC`/`-`/`#VALUE!` → null); the broken `Days elapsed` and
 formula-based `Timeless` Parking columns are dropped (the app recomputes SLA from the
 onboarding date). Buyers normalize to the 21 seeded users; unknown ones stay as free text
-and are reported (never invented as users). The Intelex **`intelexTabsCompleted`**
-flags are derived from the row's own data — `efficiency` used to be hardcoded
-`false`, which left the tab permanently incomplete and so permanently disabled the
-detail page's *Complete* button for every imported supplier; it is now true when
-the derived `intelex_currentLevel` is past `Investigate` (efficiency comes from the
-expected-vs-real dates, so any captured level gives something to review) **or** the
-Excel carries at least one `intelex_efficiencyL0..L4` value. Those five percentages
-are taken from the Excel as-is (it computes them with the same formula the app now
-uses — §2.2c); **`intelex_efficiencyGlobal` is aggregated here** with
+and are reported (never invented as users). The importer still writes its own guess at
+the Intelex **`intelexTabsCompleted`** flags (`record`/`timeline` hardcoded `true` for
+anything that reached the stage, `efficiency` true once `intelex_currentLevel` is past
+`Investigate` **or** the Excel carries at least one `intelex_efficiencyL0..L4` value) —
+kept here as a record of the importer's own best effort, but **superseded at read time**:
+since the §2.2d change, `toSupplierDTO` re-derives all three from the actual Expected/Real
+dates on every `GET`, so an imported supplier whose Excel Timeline is only partially
+filled shows no ✓ regardless of what the importer guessed. The five per-level
+percentages are taken from the Excel as-is (it computes them with the same formula the
+app now uses — §2.2c); **`intelex_efficiencyGlobal` is aggregated here** with
 `calcIntelexGlobalEfficiency`, since the Excel has no column for it, so an imported
 supplier shows a Global without waiting for its first Timeline save. The Plan-IMMEX sentence is normalized to
 `Y/N/null` with the full text preserved in `prelim_observations`. Each supplier also

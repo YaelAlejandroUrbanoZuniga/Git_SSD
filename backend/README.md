@@ -317,11 +317,13 @@ demo data, where blacklisted suppliers keep their last stage).
   auto-blacklists** and therefore requires a reason *before* any write.
 - **`Completed` is terminal** — no standard-API move out of it, and it can only be
   entered from `Intelex Handoff`. No administrative override was implemented (see TODOs).
-- **The final close needs L4.** The KPI is met at L3, but `moveSupplierToStage` refuses
-  `Intelex Handoff → Completed` with a `BusinessRuleError` (409) until the supplier's
-  **L4 Real date** is captured. From L3 on the supplier stays ACTIVE in Intelex Handoff
-  (editable, monitored for about a year) and is only *listed* under Completed ›
-  "In monitoring" (see §2.2b). Suppliers already in Completed are never revalidated.
+- **The final close needs L4.** A buyer can already use the supplier from **L2** on, but
+  `moveSupplierToStage` refuses `Intelex Handoff → Completed` with a `BusinessRuleError`
+  (409) until the supplier's **L4 Real date** is captured. From L2 on the supplier stays
+  ACTIVE in Intelex Handoff (editable, monitored for about a year) and is only *listed*
+  under Completed › "Ready for use – monitoring" (see §2.2b). The Strategy KPI (§2.2b,
+  `STRATEGY_ACHIEVED_LEVEL`, L3) is a separate criterion and does not gate this listing.
+  Suppliers already in Completed are never revalidated.
 - **Notes are stage-tagged** at creation and **only the original author can edit/delete**
   (enforced in `notesService`, matching the frontend's author-name convention).
 - **Commodity is a controlled catalog** (FK to `Commodity`), rejected on create/update
@@ -599,18 +601,23 @@ reading (does the Real exist, dates irrelevant) to persist `currentLevel`;
 `reportsService.getStageSnapshot` calls `deriveIntelexLevelAsOf` for the snapshot
 date. One criterion, two predicates — the report and the badge can't drift apart.
 
-**Phases.** The same module splits the six levels in two phases around the strategy
-KPI level (`STRATEGY_ACHIEVED_LEVEL` from `domain/strategyRules.ts`, L3 — reused, not
-redefined): **development** (Investigate–L2) and **monitoring** ("KPI achieved –
-monitoring", L3–L4). `intelexPhaseOf(level)` / `isIntelexMonitoringLevel(level)` read a
+**Phases.** The same module splits the six levels in two phases around
+`MONITORING_START_LEVEL` (L2 — the single place to change where monitoring starts):
+**development** (Investigate–L1) and **monitoring** ("Ready for use – monitoring",
+L2–L4): from L2 on, a buyer can already use the supplier. This is deliberately
+independent of `STRATEGY_ACHIEVED_LEVEL` (`domain/strategyRules.ts`, L3) — that constant
+drives only the Strategy KPI criterion (`isAchievedSupplier`, consumed by
+`strategyService.getStrategyOverview`) and no phase/monitoring logic reads it.
+`intelexPhaseOf(level)` / `isIntelexMonitoringLevel(level)` read a
 level (anything outside the sequence — `'Completed'`, legacy values — has no phase),
 `intelexLevelsOfPhase(phase)` lists a phase's levels for a Prisma `in`, and
 `INTELEX_FINAL_LEVEL` (L4) + `hasIntelexReal(data, realKey)` back the final-close rule in
 `trackerService`. `GET /api/tracker/suppliers?stage=Intelex%20Handoff&phase=monitoring`
-filters by the live `currentLevel` with it — that is the "In monitoring" section of the
-Completed screen. A phase is a **view, never a stage**: those suppliers keep counting as
-Intelex Handoff in Home, Visuals, Reports and snapshots. The frontend mirrors these
-helpers in `constants/intelex-levels.ts`.
+filters by the live `currentLevel` with it — that is the "Ready for use – monitoring"
+section of the Completed screen. A phase is a **view, never a stage**: those suppliers
+keep counting as Intelex Handoff in Home, Visuals, Reports and snapshots. The frontend
+mirrors these helpers (including `MONITORING_START_LEVEL`) in
+`constants/intelex-levels.ts`.
 
 **Why no level-transition table.** The Real dates already are the history: the level
 is a pure function of them, so a past level is recomputed, never looked up. Adding a

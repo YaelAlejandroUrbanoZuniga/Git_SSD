@@ -495,7 +495,7 @@ the supplier is inside the handoff.
   pill row with the sub-status chip.
 - **`TrackerStage`** renders Intelex Handoff grouped by sub-level
   ([IntelexLevelSections.tsx](src/pages/tracker/IntelexLevelSections.tsx)): two phase
-  blocks — **Development** (Investigate–L2) and **KPI achieved – monitoring** (L3–L4) —
+  blocks — **Development** (Investigate–L1) and **Ready for use – monitoring** (L2–L4) —
   each with its count, and inside them one section per level (with its count) in
   sequence order, rendering the usual 3-per-row cards. A level outside the sequence
   (legacy data) goes in a trailing **Other** section. It receives the already-filtered
@@ -504,26 +504,31 @@ the supplier is inside the handoff.
 - **`TrackerSupplierDetail`** shows an **Intelex level progress** strip
   ([IntelexLevelProgress.tsx](src/pages/tracker/IntelexLevelProgress.tsx)) above the
   tabs while the supplier is in Intelex Handoff: Investigate → L4, current level
-  highlighted, the KPI level marked. From L3 on it adds a notice — KPI achieved on the
-  L3 Real date, the supplier already appears under Completed › In monitoring, and the
-  final close needs the L4 Real date. The tabs stay editable.
+  highlighted, `MONITORING_START_LEVEL` (L2) marked "Ready" and `STRATEGY_ACHIEVED_LEVEL`
+  (L3) marked "KPI" — two independent milestones. From L2 on it adds a notice — available
+  to buyers since the L2 Real date, the Strategy KPI date added once L3 is also real, the
+  supplier already appears under Completed › Ready for use – monitoring, and the final
+  close still needs the L4 Real date. The tabs stay editable.
 
 **Phases and the final close.** [src/constants/intelex-levels.ts](src/constants/intelex-levels.ts)
 holds the level order (`INTELEX_LEVELS`, `INTELEX_HANDOFF_LEVELS` without `Completed`,
 `INTELEX_LEVEL_COLOR`) and the phase helpers (`intelexPhaseOf`,
 `isIntelexMonitoringLevel`, `intelexLevelsOfPhase`, `INTELEX_PHASE_LABELS`), anchored on
-`STRATEGY_ACHIEVED_LEVEL` from `utils/strategy-helpers.ts` and mirroring the backend's
-`domain/intelexLevels.ts`. The detail's **Move to** button for Intelex Handoff is
+`MONITORING_START_LEVEL` (L2) and mirroring the backend's `domain/intelexLevels.ts`. This
+is independent of `STRATEGY_ACHIEVED_LEVEL` from `utils/strategy-helpers.ts` (L3), which
+drives only the Strategy KPI criterion (Dashboard cards, `StrategyPage`) — no
+phase/monitoring logic reads it. The detail's **Move to** button for Intelex Handoff is
 disabled until Record/Timeline/Efficiency are saved **and** `intelex_l4Real` is set; its
 tooltip lists what is missing. The backend enforces the same L4 rule (409).
 
 **Completed has two sections** (`TrackerCompleted`), sharing one search + Commodity/Buyer
-filter set: **In monitoring (L3–L4)** — ACTIVE Intelex Handoff suppliers at L3+, loaded
-with `getIntelexPhaseSuppliers('monitoring')` (`GET /tracker/suppliers?stage=Intelex
-Handoff&phase=monitoring`), showing folio, name, commodity, level, L3 Real and buyer, and
-opening the **editable** tracker detail; and **Closed** — the terminal Completed stage,
-unchanged and read-only. The monitoring section is a view only: those suppliers still
-count as Intelex Handoff everywhere (Home, Visuals, Reports).
+filter set: **Ready for use – monitoring (L2–L4)** — ACTIVE Intelex Handoff suppliers at
+L2+, loaded with `getIntelexPhaseSuppliers('monitoring')` (`GET /tracker/suppliers?stage=
+Intelex Handoff&phase=monitoring`), showing folio, name, commodity, current level badge,
+L2 Real and buyer, and opening the **editable** tracker detail; and **Closed** — the
+terminal Completed stage, unchanged and read-only. The monitoring section is a view only:
+those suppliers still count as Intelex Handoff everywhere (Home, Visuals, Reports), and a
+supplier here with no L3 Real does not count toward the Strategy KPI.
 
 The **Timeline** tab mirrors the backend's sequencing rule structurally: a level's
 **"Real"** date input is **disabled + greyed (with a tooltip)** until the previous

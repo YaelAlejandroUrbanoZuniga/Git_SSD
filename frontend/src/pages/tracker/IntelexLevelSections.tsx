@@ -16,7 +16,7 @@ const cardGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'r
 
 /**
  * The Intelex Handoff board, grouped by sub-level (Investigate → L4) under the
- * two phases — Development and KPI achieved – monitoring (see
+ * two phases — Development and Ready for use – monitoring (see
  * `constants/intelex-levels.ts`). Receives the already-filtered list, so search
  * and every filter (the Level one included) keep working unchanged; levels with
  * no supplier left after filtering are not rendered. A level outside the

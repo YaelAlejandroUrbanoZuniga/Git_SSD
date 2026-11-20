@@ -1,34 +1,35 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  MONITORING_START_LEVEL,
   hasIntelexReal,
   intelexLevelsOfPhase,
   intelexPhaseOf,
   isIntelexMonitoringLevel,
 } from '../../src/domain/intelexLevels';
-import { STRATEGY_ACHIEVED_LEVEL } from '../../src/domain/strategyRules';
 import { listByStage } from '../../src/services/trackerService';
 import { ValidationError } from '../../src/domain/errors';
 import { asPrisma, createMockPrisma, type MockPrisma } from '../helpers/mockPrisma';
 
-describe('Intelex Handoff phases (development / KPI achieved – monitoring)', () => {
-  it('puts Investigate through L2 in development', () => {
-    for (const level of ['Investigate', 'L0', 'L1', 'L2']) {
+describe('Intelex Handoff phases (development / Ready for use – monitoring)', () => {
+  it('puts Investigate through L1 in development', () => {
+    for (const level of ['Investigate', 'L0', 'L1']) {
       expect(intelexPhaseOf(level)).toBe('development');
       expect(isIntelexMonitoringLevel(level)).toBe(false);
     }
   });
 
-  it('puts L3 and L4 in monitoring — the KPI level and after', () => {
-    for (const level of ['L3', 'L4']) {
+  it('puts L2, L3 and L4 in monitoring — a buyer can already use the supplier', () => {
+    for (const level of ['L2', 'L3', 'L4']) {
       expect(intelexPhaseOf(level)).toBe('monitoring');
       expect(isIntelexMonitoringLevel(level)).toBe(true);
     }
   });
 
-  it('anchors monitoring on the strategy KPI level instead of redefining it', () => {
-    expect(intelexLevelsOfPhase('monitoring')[0]).toBe(STRATEGY_ACHIEVED_LEVEL);
-    expect(intelexLevelsOfPhase('monitoring')).toEqual(['L3', 'L4']);
-    expect(intelexLevelsOfPhase('development')).toEqual(['Investigate', 'L0', 'L1', 'L2']);
+  it('anchors monitoring on MONITORING_START_LEVEL, not on the strategy KPI level', () => {
+    expect(MONITORING_START_LEVEL).toBe('L2');
+    expect(intelexLevelsOfPhase('monitoring')[0]).toBe(MONITORING_START_LEVEL);
+    expect(intelexLevelsOfPhase('monitoring')).toEqual(['L2', 'L3', 'L4']);
+    expect(intelexLevelsOfPhase('development')).toEqual(['Investigate', 'L0', 'L1']);
   });
 
   it('has no phase for levels outside the sequence (Completed, legacy values)', () => {
@@ -59,7 +60,7 @@ describe('listByStage phase filter', () => {
     expect(mock.supplier.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         stage: { is: { name: 'Intelex Handoff' } },
-        intelexData: { is: { currentLevel: { in: ['L3', 'L4'] } } },
+        intelexData: { is: { currentLevel: { in: ['L2', 'L3', 'L4'] } } },
       }),
     }));
   });

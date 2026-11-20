@@ -13,8 +13,6 @@
 //   • reportsService.getStageSnapshot — the level a supplier had ON a past date
 //     (only the Reals captured on/before that date count).
 
-import { STRATEGY_ACHIEVED_LEVEL } from './strategyRules';
-
 export type IntelexRealKey =
   | 'investigateReal' | 'l0Real' | 'l1Real' | 'l2Real' | 'l3Real' | 'l4Real';
 
@@ -95,11 +93,15 @@ export function deriveIntelexLevelAsOf(
 }
 
 // ── Phases inside Intelex Handoff ──────────────────────────────────────────
-// The six levels split in two phases around the strategy KPI level
-// (`STRATEGY_ACHIEVED_LEVEL`, L3 — reused, never redefined here):
-//   • development — Investigate, L0, L1, L2 (KPI not met yet);
-//   • monitoring  — L3, L4 ("KPI achieved – monitoring"): the KPI is met, the
-//     supplier is followed for about a year until L4 and stays editable.
+// The six levels split in two phases around `MONITORING_START_LEVEL` (L2):
+//   • development — Investigate, L0, L1 (not yet usable by a buyer);
+//   • monitoring  — L2, L3, L4 ("Ready for use – monitoring"): a buyer can
+//     already use the supplier from L2 on, and it is followed for about a
+//     year until L4 and stays editable.
+// This is deliberately independent of `STRATEGY_ACHIEVED_LEVEL` (L3, in
+// `strategyRules.ts`): that constant drives only the Strategy KPI criterion,
+// never phase membership — a supplier can be "ready for use" (L2) before the
+// commodity's strategy KPI is met (L3).
 // A supplier in monitoring is still in the Intelex Handoff STAGE — the phase is
 // a view over `currentLevel`, never a stage of its own, so stage counts don't move.
 // Mirrored in `frontend/src/constants/intelex-levels.ts`.
@@ -110,21 +112,29 @@ export const INTELEX_PHASES: readonly IntelexPhase[] = ['development', 'monitori
 /** The level whose Real date closes the handoff for good (→ stage Completed). */
 export const INTELEX_FINAL_LEVEL = INTELEX_LEVEL_SEQUENCE[INTELEX_LEVEL_SEQUENCE.length - 1];
 
+/**
+ * The level from which a buyer can already use the supplier, and from which
+ * the monitoring phase starts — the single place to change if that threshold
+ * moves. Never read `STRATEGY_ACHIEVED_LEVEL` here: the two concepts are
+ * independent (see the phases comment above).
+ */
+export const MONITORING_START_LEVEL = 'L2';
+
 /** Position of `level` in the sequence, or -1 for anything outside it ('Completed', legacy values). */
 export function intelexLevelIndex(level: string | null | undefined): number {
   return INTELEX_LEVEL_SEQUENCE.findIndex(l => l.level === level);
 }
 
-const KPI_LEVEL_INDEX = intelexLevelIndex(STRATEGY_ACHIEVED_LEVEL);
+const MONITORING_START_INDEX = intelexLevelIndex(MONITORING_START_LEVEL);
 
 /** The phase a level belongs to, or null when the level is outside the sequence. */
 export function intelexPhaseOf(level: string | null | undefined): IntelexPhase | null {
   const i = intelexLevelIndex(level);
   if (i < 0) return null;
-  return i >= KPI_LEVEL_INDEX ? 'monitoring' : 'development';
+  return i >= MONITORING_START_INDEX ? 'monitoring' : 'development';
 }
 
-/** True once the level is at or past the KPI level (L3+): "KPI achieved – monitoring". */
+/** True once the level is at or past `MONITORING_START_LEVEL` (L2+): "Ready for use – monitoring". */
 export function isIntelexMonitoringLevel(level: string | null | undefined): boolean {
   return intelexPhaseOf(level) === 'monitoring';
 }

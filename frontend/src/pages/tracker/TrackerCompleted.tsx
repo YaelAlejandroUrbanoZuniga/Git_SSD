@@ -21,7 +21,7 @@ import { filterBySearch } from '../../utils/search-filter';
 import { INTELEX_HANDOFF_LEVELS, intelexLevelsOfPhase } from '../../constants/intelex-levels';
 import { ACCENT_COLORS, BRAND_COLORS, NEUTRAL_COLORS } from '../../constants/designTokens';
 
-/** "L3–L4": the levels of the monitoring phase, from the shared phase helper. */
+/** "L2–L4": the levels of the monitoring phase, from the shared phase helper. */
 const MONITORING_LEVELS = intelexLevelsOfPhase('monitoring');
 const MONITORING_RANGE = `${MONITORING_LEVELS[0]}–${MONITORING_LEVELS[MONITORING_LEVELS.length - 1]}`;
 
@@ -35,9 +35,10 @@ const tableCard: React.CSSProperties = { borderRadius: 8, boxShadow: '0 1px 4px 
 
 /**
  * Completed has two sections:
- *   • In monitoring (L3–L4) — ACTIVE Intelex Handoff suppliers that already met
- *     the KPI (level L3+). They still belong to the Intelex Handoff stage (no stage
- *     count changes); this is only a view, and they open the editable tracker detail.
+ *   • Ready for use – monitoring (L2–L4) — ACTIVE Intelex Handoff suppliers a
+ *     buyer can already use (level L2+). They still belong to the Intelex
+ *     Handoff stage (no stage count changes); this is only a view, and they
+ *     open the editable tracker detail.
  *   • Closed — the terminal Completed stage, read-only, exactly as before.
  */
 export function TrackerCompleted() {
@@ -127,12 +128,12 @@ export function TrackerCompleted() {
     (s, field) => (field === 'completedDate' ? new Date(s.completedDate) : s[field]),
   );
 
-  type MOSortField = 'folio' | 'name' | 'commodity' | 'level' | 'l3Real' | 'buyer';
+  type MOSortField = 'folio' | 'name' | 'commodity' | 'level' | 'l2Real' | 'buyer';
   const { sortField: moSortField, sortDir: moSortDir, handleSort: handleMOSort, sortedRows: sortedMonitoring } =
     useTableSort<TrackerSupplier, MOSortField>(filteredMonitoring, (s, field) => {
       switch (field) {
         case 'level': return INTELEX_HANDOFF_LEVELS.indexOf(s.intelex_currentLevel);
-        case 'l3Real': return s.intelex_l3Real;
+        case 'l2Real': return s.intelex_l2Real;
         default: return s[field];
       }
     });
@@ -168,7 +169,7 @@ export function TrackerCompleted() {
             <h1 style={{ fontSize: 28, fontWeight: 800, color: BRAND_COLORS.cards, margin: 0, letterSpacing: '-0.02em' }}>Completed Suppliers</h1>
           </div>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', margin: 0 }}>
-            Suppliers that achieved the Intelex KPI ({MONITORING_LEVELS[0]}) and are being monitored, and suppliers that closed the full SSD tracker cycle
+            Suppliers ready for use ({MONITORING_LEVELS[0]}+) and being monitored, and suppliers that closed the full SSD tracker cycle
           </p>
         </div>
       </div>
@@ -200,12 +201,12 @@ export function TrackerCompleted() {
         </FilterPanel>
       </div>
 
-      {/* ── In monitoring (L3–L4) ─────────────────────────────── */}
+      {/* ── Ready for use – monitoring (L2–L4) ───────────────────── */}
       <SectionHeader
         icon={faHourglassHalf}
-        title={`In monitoring (${MONITORING_RANGE})`}
+        title={`Ready for use – monitoring (${MONITORING_RANGE})`}
         count={sectionCount(sortedMonitoring.length, monitoringSuppliers.length)}
-        description={`KPI achieved — still in Intelex Handoff and editable until the ${MONITORING_LEVELS[MONITORING_LEVELS.length - 1]} Real date closes the handoff.`}
+        description={`Ready for use — still in Intelex Handoff and editable until the ${MONITORING_LEVELS[MONITORING_LEVELS.length - 1]} Real date closes the handoff.`}
       />
       <div style={{ marginBottom: 36 }}>
         {loadingMonitoring ? (
@@ -224,7 +225,7 @@ export function TrackerCompleted() {
                     { label: 'Supplier',      field: 'name' as MOSortField },
                     { label: 'Commodity',     field: 'commodity' as MOSortField },
                     { label: 'Current Level', field: 'level' as MOSortField },
-                    { label: `${MONITORING_LEVELS[0]} Real (KPI)`, field: 'l3Real' as MOSortField },
+                    { label: `${MONITORING_LEVELS[0]} Real`, field: 'l2Real' as MOSortField },
                     { label: 'Buyer',         field: 'buyer' as MOSortField },
                     { label: 'Actions',       field: null },
                   ] as { label: string; field: MOSortField | null }[]).map(col => {
@@ -257,7 +258,7 @@ export function TrackerCompleted() {
                     <td style={{ ...tdStyle, fontWeight: 700, color: '#000000' }}>{s.name}</td>
                     <td style={tdStyle}>{s.commodity}</td>
                     <td style={tdStyle}><IntelexLevelBadge level={s.intelex_currentLevel} compact /></td>
-                    <td style={tdStyle}>{s.intelex_l3Real ?? '—'}</td>
+                    <td style={tdStyle}>{s.intelex_l2Real ?? '—'}</td>
                     <td style={tdStyle}>{s.buyer}</td>
                     <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                       <button

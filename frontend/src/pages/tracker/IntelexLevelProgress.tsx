@@ -6,6 +6,7 @@ import {
   INTELEX_HANDOFF_LEVELS,
   INTELEX_LEVEL_COLOR,
   INTELEX_PHASE_LABELS,
+  MONITORING_START_LEVEL,
   intelexPhaseOf,
   isIntelexMonitoringLevel,
 } from '../../constants/intelex-levels';
@@ -16,11 +17,13 @@ const DONE_COLOR = '#6ABF4B';
 
 /**
  * Intelex Handoff detail header: where the supplier stands in the sub-level
- * sequence (Investigate → L4), with the KPI level marking the start of the
- * monitoring phase. From the KPI level on, an informational notice explains
- * that the supplier already shows under Completed › In monitoring while the
- * final close still needs the L4 Real date. Purely informative — the tabs below
- * stay editable.
+ * sequence (Investigate → L4), with `MONITORING_START_LEVEL` (L2) marking the
+ * start of the monitoring phase and `STRATEGY_ACHIEVED_LEVEL` (L3) marking the
+ * Strategy KPI — two independent milestones, not the same thing. From L2 on,
+ * an informational notice explains that the supplier is already usable by a
+ * buyer and shows under Completed › Ready for use – monitoring, adds the
+ * Strategy KPI date once L3 is also real, and notes the final close still
+ * needs the L4 Real date. Purely informative — the tabs below stay editable.
  */
 export function IntelexLevelProgress({ supplier, style }: { supplier: TrackerSupplier; style?: React.CSSProperties }) {
   const level = supplier.intelex_currentLevel;
@@ -45,7 +48,7 @@ export function IntelexLevelProgress({ supplier, style }: { supplier: TrackerSup
             key={step}
             level={step}
             state={currentIndex < 0 || i > currentIndex ? 'pending' : i === currentIndex ? 'current' : 'done'}
-            isKpi={step === STRATEGY_ACHIEVED_LEVEL}
+            marker={step === MONITORING_START_LEVEL ? 'Ready' : step === STRATEGY_ACHIEVED_LEVEL ? 'KPI' : null}
             isLast={i === INTELEX_HANDOFF_LEVELS.length - 1}
           />
         ))}
@@ -58,8 +61,11 @@ export function IntelexLevelProgress({ supplier, style }: { supplier: TrackerSup
         }}>
           <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 14, color: INTELEX_LEVEL_COLOR, marginTop: 2 }} />
           <p style={{ fontSize: 13, color: '#000000', margin: 0, lineHeight: 1.5 }}>
-            KPI achieved on <strong>{supplier.intelex_l3Real ?? '—'}</strong> ({STRATEGY_ACHIEVED_LEVEL} Real date).
-            This supplier already appears under <strong>Completed › In monitoring</strong> and remains editable.
+            Available to buyers since <strong>{supplier.intelex_l2Real ?? '—'}</strong> ({MONITORING_START_LEVEL} Real date).
+            {supplier.intelex_l3Real && (
+              <> The Strategy KPI was achieved on <strong>{supplier.intelex_l3Real}</strong> ({STRATEGY_ACHIEVED_LEVEL} Real date).</>
+            )}
+            {' '}This supplier already appears under <strong>Completed › Ready for use – monitoring</strong> and remains editable.
             The final move to Completed requires the <strong>{INTELEX_FINAL_LEVEL} Real date</strong>.
           </p>
         </div>
@@ -68,8 +74,8 @@ export function IntelexLevelProgress({ supplier, style }: { supplier: TrackerSup
   );
 }
 
-function Step({ level, state, isKpi, isLast }: {
-  level: IntelexLevel; state: 'done' | 'current' | 'pending'; isKpi: boolean; isLast: boolean;
+function Step({ level, state, marker, isLast }: {
+  level: IntelexLevel; state: 'done' | 'current' | 'pending'; marker: 'Ready' | 'KPI' | null; isLast: boolean;
 }) {
   const color = state === 'done' ? DONE_COLOR : state === 'current' ? INTELEX_LEVEL_COLOR : NEUTRAL_COLORS.border;
   return (
@@ -91,9 +97,9 @@ function Step({ level, state, isKpi, isLast }: {
         <span style={{ fontSize: 11, fontWeight: state === 'current' ? 700 : 500, color: state === 'pending' ? BRAND_COLORS.sidebar : '#000000' }}>
           {level}
         </span>
-        {/* Marks where "KPI achieved – monitoring" begins. */}
-        <span style={{ fontSize: 10, fontWeight: 700, color: isKpi ? DONE_COLOR : 'transparent', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          KPI
+        {/* Marks L2 ("Ready" — where monitoring begins) and L3 ("KPI" — the Strategy KPI level). */}
+        <span style={{ fontSize: 10, fontWeight: 700, color: marker ? DONE_COLOR : 'transparent', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          {marker ?? 'KPI'}
         </span>
       </div>
       {!isLast && (

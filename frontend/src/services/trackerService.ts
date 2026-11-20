@@ -21,7 +21,7 @@ export function getTrackerSuppliers(stage?: TrackerStage): Promise<TrackerSuppli
 }
 
 /**
- * Intelex Handoff suppliers of one phase — `monitoring` is L3+ (KPI achieved),
+ * Intelex Handoff suppliers of one phase — `monitoring` is L2+ (ready for use),
  * filtered by the backend from the live level. Still Intelex Handoff suppliers:
  * this is a view, not a stage.
  */

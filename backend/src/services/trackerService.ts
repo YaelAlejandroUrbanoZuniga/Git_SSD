@@ -34,8 +34,9 @@ export function getStageConfig() {
  *
  * `phase` narrows Intelex Handoff to one of its phases (see
  * domain/intelexLevels.ts) by the live `currentLevel` — e.g. `monitoring` is the
- * "In monitoring (L3–L4)" section of the Completed screen. It is only a view:
- * those suppliers stay in the Intelex Handoff stage for every stage count.
+ * "Ready for use – monitoring (L2–L4)" section of the Completed screen. It is
+ * only a view: those suppliers stay in the Intelex Handoff stage for every
+ * stage count.
  */
 export async function listByStage(prisma: PrismaClient, stage?: string, phase?: string) {
   if (stage !== undefined && !TRACKER_STAGES.includes(stage as TrackerStage)) {
@@ -127,9 +128,10 @@ export async function moveSupplierToStage(
   if (newStage === 'Completed' && currentStage !== 'Intelex Handoff') {
     throw new BusinessRuleError('Only suppliers in Intelex Handoff can be completed');
   }
-  // Final close: the KPI is met at L3, but the supplier stays in Intelex Handoff
-  // (shown as "In monitoring" under Completed) until L4 is closed. Only the move
-  // INTO Completed is gated — suppliers already there are never revalidated.
+  // Final close: a buyer can already use the supplier from L2 on, but it stays
+  // in Intelex Handoff (shown as "Ready for use – monitoring" under Completed)
+  // until L4 is closed. Only the move INTO Completed is gated — suppliers
+  // already there are never revalidated.
   if (newStage === 'Completed' && !hasIntelexReal(supplier.intelexData, INTELEX_FINAL_LEVEL.realKey)) {
     throw new BusinessRuleError(
       `Cannot move to Completed — the ${INTELEX_FINAL_LEVEL.label} Real date is missing. `

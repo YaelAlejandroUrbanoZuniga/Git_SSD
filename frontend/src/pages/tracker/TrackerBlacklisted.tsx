@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faBan } from '@fortawesome/free-solid-svg-icons';
-import type { BlacklistedSupplier } from '../../types';
+import type { BlacklistedSupplierListItem } from '../../types';
 import { getBlacklistedSuppliers } from '../../services/suppliersService';
 import { ApiError } from '../../services/api.config';
 import { useToast } from '../../context/ToastContext';
@@ -25,7 +25,7 @@ export function TrackerBlacklisted() {
   const [searchTerm, setSearchTerm] = useState('');
   const [commodityFilter, setCommodityFilter] = useState('');
   const [buyerFilter, setBuyerFilter] = useState('');
-  const [blacklistedSuppliers, setBlacklistedSuppliers] = useState<BlacklistedSupplier[]>([]);
+  const [blacklistedSuppliers, setBlacklistedSuppliers] = useState<BlacklistedSupplierListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Seeds from `?buyer=` the same way TrackerStage does, so a deep link from
@@ -68,7 +68,7 @@ export function TrackerBlacklisted() {
   const clearFilters = () => { setCommodityFilter(''); setBuyerFilter(''); };
 
   type BLSortField = 'name' | 'folio' | 'commodity' | 'productType' | 'scoutingInput' | 'buyer' | 'rejectedBy' | 'rejectionDate';
-  const { sortField, sortDir, handleSort: handleBLSort, sortedRows: sorted } = useTableSort<BlacklistedSupplier, BLSortField>(
+  const { sortField, sortDir, handleSort: handleBLSort, sortedRows: sorted } = useTableSort<BlacklistedSupplierListItem, BLSortField>(
     filtered,
     (s, field) => (field === 'rejectionDate' ? new Date(s.rejectionDate) : s[field]),
   );

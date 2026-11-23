@@ -1,6 +1,6 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import type { IntelexLevel, TrackerSupplier } from '../../types';
+import type { IntelexLevel, SupplierListItem } from '../../types';
 import {
   INTELEX_FINAL_LEVEL,
   INTELEX_HANDOFF_LEVELS,
@@ -25,7 +25,7 @@ const DONE_COLOR = '#6ABF4B';
  * Strategy KPI date once L3 is also real, and notes the final close still
  * needs the L4 Real date. Purely informative — the tabs below stay editable.
  */
-export function IntelexLevelProgress({ supplier, style }: { supplier: TrackerSupplier; style?: React.CSSProperties }) {
+export function IntelexLevelProgress({ supplier, style }: { supplier: SupplierListItem; style?: React.CSSProperties }) {
   const level = supplier.intelex_currentLevel;
   const currentIndex = INTELEX_HANDOFF_LEVELS.indexOf(level);
   const phase = intelexPhaseOf(level);

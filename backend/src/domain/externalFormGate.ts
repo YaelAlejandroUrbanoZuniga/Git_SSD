@@ -15,7 +15,10 @@
 
 import { isExcelMigrated } from './supplierOrigin';
 
-/** Minimal shape this check needs off a supplier row — matches supplierInclude. */
+/**
+ * Minimal shape this check needs off a supplier row — satisfied by both
+ * supplierInclude and supplierListInclude (the latter selects dunsNumber).
+ */
 export interface ExternalFormSource {
   /** The folio prefix is what marks an Excel-migrated (exempt) supplier. */
   folio: string | null | undefined;

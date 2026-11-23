@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMapMarkerAlt, faUser, faTriangleExclamation, faFileImport } from '@fortawesome/free-solid-svg-icons';
-import type { TrackerSupplier } from '../../types';
+import type { SupplierListItem } from '../../types';
 import { getDocsBarColor, getInfoCompletionPercent, slaColors, slaLabels } from '../../utils/tracker-helpers';
 import { IntelexLevelBadge } from '../../components/IntelexLevelBadge';
 import { BRAND_COLORS } from '../../constants/designTokens';
@@ -14,7 +14,7 @@ export const subStatusStyles: Record<string, { bg: string; text: string }> = {
   'On Hold':          { bg: `${BRAND_COLORS.sidebar}26`, text: BRAND_COLORS.sidebar },
 };
 
-export function SupplierTrackerCard({ supplier, stageColor }: { supplier: TrackerSupplier; stageColor: string }) {
+export function SupplierTrackerCard({ supplier, stageColor }: { supplier: SupplierListItem; stageColor: string }) {
   const navigate = useNavigate();
   const stage = supplier.stage;
 
@@ -50,8 +50,7 @@ export function SupplierTrackerCard({ supplier, stageColor }: { supplier: Tracke
     : stage === 'Preliminary Evaluation'
       ? (supplier.prelim_primaryDriver ? `Driver: ${supplier.prelim_primaryDriver}` : null)
     : stage === 'Supplier Evaluation'
-      ? (supplier.prelim_parts && supplier.prelim_parts.length > 0 && supplier.prelim_parts[0].partNumber
-          ? `PN: ${supplier.prelim_parts[0].partNumber}` : null)
+      ? (supplier.prelim_firstPartNumber ? `PN: ${supplier.prelim_firstPartNumber}` : null)
     : stage === 'Intelex Handoff'
       ? (supplier.intelex_investigateRecordNumber ? `Record #${supplier.intelex_investigateRecordNumber}` : null)
     : null;

@@ -427,6 +427,15 @@ export interface TrackerSupplier {
     confidence: 'H' | 'M' | 'L' | null;
     cost: 'Saving' | 'Impact' | null;
   }[];
+  // Competitiveness summary, server-derived from prelim_parts and present on
+  // list items too (which don't carry prelim_parts). Read these, not
+  // prelim_parts, anywhere a list item can show up. Always on the wire;
+  // optional only so the seed fixtures (backend/prisma/fixtures) needn't carry
+  // them — same convention as hasExternalFormData below.
+  /** True when the supplier has at least one Competitiveness part. */
+  prelim_hasParts?: boolean;
+  /** First part's number (by insertion order); null exactly when there are no parts. */
+  prelim_firstPartNumber?: string | null;
 
   // Supplier Evaluation - Fundamentals tab
   prelim_rfqReceived: 'Y' | 'N' | null;
@@ -458,16 +467,49 @@ export interface TrackerSupplier {
   isExcelMigrated?: boolean;
 }
 
-export interface BlacklistedSupplier extends TrackerSupplier {
+interface BlacklistFields {
   rejectedBy: string;
   rejectionDate: string;
   rejectionReason: string;
 }
 
-export interface CompletedSupplier extends TrackerSupplier {
+interface CompletionFields {
   completedDate: string;   // ISO date string
   completedBy: string;     // user name
 }
+
+export interface BlacklistedSupplier extends TrackerSupplier, BlacklistFields {}
+
+export interface CompletedSupplier extends TrackerSupplier, CompletionFields {}
+
+/**
+ * Detail-only fields: every supplier LIST endpoint (tracker boards, /suppliers,
+ * blacklisted, completed, Intelex phase, Strategy drilldown) leaves them out to
+ * keep the list fast. They are absent from the payload — not empty arrays or
+ * defaults — so a list item must never be treated as a full supplier: load the
+ * detail (`getSupplierById` / `getTrackerSupplier`) when one of these is
+ * needed. Mirrors backend `LIST_OMITTED_FIELDS` (mappers/supplierMapper.ts);
+ * moving a field back onto the list means adding it to the backend list
+ * include + `toSupplierListDTO` and removing it here.
+ */
+export type SupplierListOmittedField =
+  // 1:N relations
+  | 'documents' | 'parts' | 'history' | 'notes' | 'prelim_parts'
+  // Company profile, beyond dunsNumber / website / phone / contactEmail
+  | 'fullName' | 'taxIdNumber' | 'recommendedBy' | 'recommenderDept' | 'companyType'
+  | 'foundedYear' | 'headquarters' | 'contactName'
+  // Technical profile, beyond certifications
+  | 'technology' | 'machineryType' | 'processMethod' | 'pressCapacity' | 'materials'
+  | 'complementaryOperations' | 'safetyCritical' | 'safetyExperience' | 'knowsCQIs'
+  // Commercial profile and evaluation (all of it)
+  | 'annualRevenue' | 'productionVolume' | 'employees' | 'facilities' | 'topCustomers'
+  | 'immexStatus' | 'exportCapability' | 'strengths' | 'weaknesses' | 'observations'
+  | 'recommendations' | 'priority' | 'primaryDriver' | 'confidenceLevel';
+
+/** One supplier as the list endpoints return it: the full shape minus the detail-only fields. */
+export type SupplierListItem = Omit<TrackerSupplier, SupplierListOmittedField>;
+export type BlacklistedSupplierListItem = SupplierListItem & BlacklistFields;
+export type CompletedSupplierListItem = SupplierListItem & CompletionFields;
 
 // ── Events ─────────────────────────────────────────────────────────────
 export type EventStatus = 'Upcoming' | 'Ongoing' | 'Completed' | 'Canceled';

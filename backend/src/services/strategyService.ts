@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { COMMODITIES, todayISO } from '../domain/constants';
 import { NotFoundError, ValidationError } from '../domain/errors';
 import { isAchievedSupplier } from '../domain/strategyRules';
-import { supplierInclude, toSupplierDTO } from '../mappers/supplierMapper';
+import { supplierListInclude, toSupplierListDTO } from '../mappers/supplierMapper';
 import { notifyTeam, summarizeChangedFields } from './notificationsService';
 import type { AuthUser } from '../middleware/auth';
 
@@ -245,8 +245,9 @@ export async function getCommodityDrilldown(prisma: PrismaClient, commodity: str
       status: { is: { name: { in: ['ACTIVE', 'COMPLETED'] } } },
       commodity: { is: { name: commodity } },
     },
-    include: supplierInclude,
+    include: supplierListInclude,
     orderBy: { folio: 'asc' },
   });
-  return { ...row, suppliers: suppliers.map(toSupplierDTO) };
+  // List DTO (no notes/history/documents/parts), like every other supplier list.
+  return { ...row, suppliers: suppliers.map(toSupplierListDTO) };
 }

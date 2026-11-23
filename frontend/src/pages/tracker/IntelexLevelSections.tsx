@@ -1,4 +1,4 @@
-import type { IntelexLevel, TrackerSupplier } from '../../types';
+import type { IntelexLevel, SupplierListItem } from '../../types';
 import {
   INTELEX_LEVEL_COLOR,
   INTELEX_PHASE_LABELS,
@@ -22,9 +22,9 @@ const cardGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'r
  * no supplier left after filtering are not rendered. A level outside the
  * sequence (legacy data) lands in a trailing "Other" section.
  */
-export function IntelexLevelSections({ suppliers, stageColor }: { suppliers: TrackerSupplier[]; stageColor: string }) {
-  const byLevel = new Map<string, TrackerSupplier[]>();
-  const other: TrackerSupplier[] = [];
+export function IntelexLevelSections({ suppliers, stageColor }: { suppliers: SupplierListItem[]; stageColor: string }) {
+  const byLevel = new Map<string, SupplierListItem[]>();
+  const other: SupplierListItem[] = [];
   suppliers.forEach(s => {
     if (intelexPhaseOf(s.intelex_currentLevel) === null) other.push(s);
     else byLevel.set(s.intelex_currentLevel, [...(byLevel.get(s.intelex_currentLevel) ?? []), s]);
@@ -83,7 +83,7 @@ function PhaseHeader({ label, levels, count }: { label: string; levels?: Intelex
 }
 
 function LevelGroup({ label, suppliers, stageColor, muted = false }: {
-  label: string; suppliers: TrackerSupplier[]; stageColor: string; muted?: boolean;
+  label: string; suppliers: SupplierListItem[]; stageColor: string; muted?: boolean;
 }) {
   const color = muted ? BRAND_COLORS.sidebar : INTELEX_LEVEL_COLOR;
   return (

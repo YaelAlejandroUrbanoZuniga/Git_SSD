@@ -130,6 +130,7 @@ npm run typecheck
 | `LDAP_API_KEY` | `X-API-Key` for the service's `POST /auth/profile` (profile lookups). **Not used by login** — `POST /auth/login` authenticates by body only. |
 | `AUTH_OPTIONAL` | `true` → requests without JWT run as the demo user (Yael Urbano / SSD) — needed while the frontend has no login UI and sends no token; `false` → strict Bearer auth everywhere. **`NODE_ENV=production` refuses to start unless this resolves to exactly `false`.** |
 | `FORM_INTAKE_SECRET` | Shared secret for the public MS Forms intake (`POST /api/public/form-intake`, §3). **Absent or blank disables the endpoint** — it answers 503 to everything rather than falling back to no authentication. Commented out in `.env.example`; the server refuses to start if it holds that placeholder. |
+| `DEBUG_LIST_TIMING` | Optional, debugging only. `1` logs one `[list] …` line per supplier list read (rows, ms, JSON size — §2.0c). Unset (the default) logs nothing. |
 
 Mock-mode users (`AUTH_MODE=mock`, password `password`): `yael.urbano`,
 `carlos.mendoza`, `ana.garcia`, `roberto.sanchez`.
@@ -344,8 +345,9 @@ demo data, where blacklisted suppliers keep their last stage).
   the stage's anchor dates and persisted by the backend; see §2.1.
 - **A prospect's interest has exactly one owner** — see **Prospects** below.
 - **Tracker suppliers carry their linked scouting events.** `GET /api/tracker/suppliers`
-  and `GET /api/tracker/suppliers/:id` (`services/trackerService.ts`, via `supplierInclude`
-  in `mappers/supplierMapper.ts`) include the supplier's `EventSupplierEntry` rows and
+  and `GET /api/tracker/suppliers/:id` (`services/trackerService.ts`, via both
+  `supplierListInclude` and `supplierInclude` in `mappers/supplierMapper.ts` — §2.0c)
+  include the supplier's `EventSupplierEntry` rows and
   expose them as `events: { id, name }[]`, sorted by event name — only the two fields
   the frontend needs to filter the Scouting Event stage by event, not the full `Event`
   row. Empty array when the supplier has no event link, never `null`/`undefined`.
@@ -415,6 +417,77 @@ event, the list people have had longest to react to. The service **never**
 rejects a write because the deadline passed: a late mark is still real
 information, and SSD scheduling a B2B on the event's own morning is normal.
 
+### 2.0c Supplier lists vs. detail — two payloads
+
+Every supplier **list** read (`listByStage`, `listSuppliers` / `listByStatus`,
+`getCommodityDrilldown`) loads `supplierListInclude` and maps with
+`toSupplierListDTO`. Single-supplier reads (`getTrackerSupplier`,
+`getSupplierById`) and every write that returns the supplier still load
+`supplierInclude` and map with `toSupplierDTO`, which is the list DTO plus the
+detail-only fields. Both live in `mappers/supplierMapper.ts`.
+
+**Why.** With SQL Server, Prisma runs **one sequential query per relation**,
+plus one per nested catalog. Against the remote DB each one costs roughly
+60–130 ms, so the 31-query full graph made every list slow, and Visuals fires four
+lists at once.
+
+**What the list omits** (`LIST_OMITTED_FIELDS` on the backend, and
+`SupplierListOmittedField` in `frontend/src/types`, which mirrors it):
+
+| Omitted | Relation not loaded |
+|---|---|
+| `documents`, `parts`, `history`, `notes`, `prelim_parts` | `SupplierDocument`, `SupplierPart` (+ `C_ConfidenceLevel`), `SupplierHistoryEntry`, `SupplierNote` (+ `C_Stage`), full `PrelimPart` (+ `C_ConfidenceLevel`) |
+| Every `CommercialInfo` field (`annualRevenue` … `confidenceLevel`, `immexStatus`, `priority`, `strengths`, …) | `CommercialInfo` (+ `C_ImmexStatus`, `C_ConfidenceLevel`) |
+| `CompanyInfo` except `dunsNumber`, `website`, `phone`, `contactEmail` | narrowed with `select` |
+| `TechnicalInfo` except `certifications` | narrowed with `select` |
+
+`prelimParts` is narrowed to the first part number (`select` + `take: 1`,
+ordered by id; the detail include orders the same way). Both DTOs expose it as
+**`prelim_hasParts`** / **`prelim_firstPartNumber`**, so the tracker card's
+"PN:" line and the completion % read the same value on lists and on the detail.
+
+The omitted fields are **absent** from the list payload. They are never sent
+as `[]` or as the detail's defaults, because that would make a list say
+"this supplier has no notes". A screen that needs one loads the detail.
+
+**Field audit (frontend list consumers).** Tracker stages, `SupplierTrackerCard`,
+`stageFilterConfig`, Suppliers list, Completed + Intelex monitoring, Blacklisted,
+the Stepper view, Visuals (`Dashboard.tsx`) and its exports, Home (`Inicio.tsx`),
+Strategy, and the event detail's supplier index. These read only scalar `Supplier`
+columns, catalog names, the stage satellites, `events` (stage filter),
+`prelim_parts[0].partNumber` (card) and, through `getInfoCompletionPercent`, the
+stage field lists. Those lists need `prelim_parts` (non-empty), `dunsNumber`,
+`website`, `phone`, `contactEmail` and `certifications`. No list reads notes,
+history, documents, parts or any commercial field. The frontend types every list
+as `SupplierListItem`, so `npx tsc -b` fails if a list consumer reads an omitted
+field. That is how this audit was done, and it keeps the audit current. No
+screen needed an on-demand detail fetch. Reports and Home's activity feed use
+their own endpoints, and every detail page already loads the detail.
+
+`syncSuppliersSla` is generic over `SlaSyncRow`, the columns it reads and writes.
+Both includes carry those columns, so it works unchanged on the lighter rows (§2.1).
+
+**Measured** on 2026-11-23 against TEST (`MX_MFGIT_SSD_TEST`) from a developer
+machine. Each figure is the median of 5 runs of the service call: Prisma read +
+SLA sync + mapping, before HTTP. JSON is the uncompressed body; gzip is roughly
+what the browser downloads.
+
+| Endpoint | Rows | Queries | Time (before → after) | JSON | gzip |
+|---|---|---|---|---|---|
+| `GET /api/tracker/suppliers` | 445 | 31 → 22 | 2622 → 1697 ms | 2546 → 1905 KB | 120.5 → 90.5 KB |
+| `GET /api/tracker/suppliers?stage=Parking Lot` | 92 | 29 → 21 | 2062 → 1405 ms | 534 → 399 KB | 29.8 → 24.7 KB |
+| `GET /api/suppliers` | 542 | 31 → 22 | 3303 → 1693 ms | 3157 → 2327 KB | 152.6 → 112.8 KB |
+| `GET /api/suppliers/tracker` | 443 | 31 → 22 | 2592 → 1659 ms | 2524 → 1893 KB | 117.4 → 88.6 KB |
+
+The remaining time is mostly the 22 sequential round trips. Cutting it further
+means fewer relations per read: aggregate endpoints, or joins Prisma 5 does not
+do on SQL Server. Both are out of scope here. Set `DEBUG_LIST_TIMING=1` to
+re-measure on a running server (§2.3).
+
+**Moving a field back onto the list** takes four changes: add its relation or
+column to `supplierListInclude`, emit it in `toSupplierListDTO`, remove it from
+`LIST_OMITTED_FIELDS`, and remove it from the frontend's `SupplierListOmittedField`.
+
 ### 2.1 SLA and days-in-stage — derived, persisted values
 
 `FK_Sla` (per stage) and `FK_GlobalSla` (full cycle) used to be written once at
@@ -482,7 +555,10 @@ the four read paths (`listSuppliers`, `getSupplierById`, `listByStage`,
 leave a stale colour behind either — this is deliberately the *only*
 recalculation point. It writes only when the stored value disagrees with the
 derived one, so an already-correct board costs zero extra queries, and reads stay
-idempotent.
+idempotent. It is generic over `SlaSyncRow` (stage, status, sla, globalSla,
+parkingData, preliminaryData, intelexData and the day counters/anchors), so the
+list paths hand it the lighter `supplierListInclude` rows (§2.0c) and get the
+same row type back.
 
 There is **no cron/scheduled job** in this project and this feature does not add
 one; persisting on read is what keeps the column usable as the source of truth
@@ -745,6 +821,14 @@ No new dependency: `console.log` + `node:crypto` only (no morgan/pino).
 ```
 [req] a1b2c3d4 GET /api/tracker/suppliers 200 42ms user=yael.urbano
 [req] 7f0e91cd POST /api/auth/login 401 118ms user=-
+```
+
+With `DEBUG_LIST_TIMING=1`, supplier list reads also log a `console.debug`
+line (`src/services/listTiming.ts`) that covers the whole service call, plus
+the body size. The JSON size is only computed when the flag is on:
+
+```
+[list] tracker.listByStage stage=all rows=445 1697ms json=1904.9KB
 ```
 
 `a1b2c3d4` is the **requestId** (`randomUUID().slice(0,8)`), stamped on `req.requestId`.
@@ -1087,13 +1171,13 @@ prospect interest as writes.
 | | `POST /api/auth/logout` | revokes refresh token (idempotent) |
 | | `GET /api/auth/me` | identity from Bearer token; `user` also carries `isKeyUser` (so does `/auth/login`/`/auth/refresh`'s `user`) — see "Roles y control de acceso" |
 | Tracker | `GET /api/tracker/stage-config` | 5 working stages (color/icon) |
-| | `GET /api/tracker/suppliers[?stage=][&phase=]` | board list (ACTIVE+COMPLETED, Direct only); `phase=development\|monitoring` only with `stage=Intelex Handoff` (see §2.2b) |
-| | `GET /api/tracker/suppliers/:id` | flat `TrackerSupplier` detail |
+| | `GET /api/tracker/suppliers[?stage=][&phase=]` | board list (ACTIVE+COMPLETED, Direct only); `phase=development\|monitoring` only with `stage=Intelex Handoff` (see §2.2b). **List DTO** — no notes/history/documents/parts/commercial profile (§2.0c) |
+| | `GET /api/tracker/suppliers/:id` | flat `TrackerSupplier` detail (full graph) |
 | | `POST /api/tracker/suppliers/:id/move` | `{newStage, note}` — validated transition; **`note` is mandatory** (see below) |
 | | `POST /api/tracker/suppliers/:id/blacklist` | `{reason}` — mandatory |
 | | `PATCH /api/tracker/suppliers/:id/substatus` | `{subStatus, reason?}` — No Go auto-blacklists |
-| Suppliers | `GET /api/suppliers` | search/filter: `q, stage, commodity, country, status` |
-| | `GET /api/suppliers/tracker\|blacklisted\|completed` | mirrors frontend service fns |
+| Suppliers | `GET /api/suppliers` | search/filter: `q, stage, commodity, country, status`. **List DTO** (§2.0c) |
+| | `GET /api/suppliers/tracker\|blacklisted\|completed` | mirrors frontend service fns. **List DTO** (§2.0c) |
 | | `GET/POST/PATCH/DELETE /api/suppliers[/:id]` | CRUD (delete only in Scouting Event) |
 | | `POST/PATCH/DELETE /api/suppliers/:id/notes[/:noteId]` | author-only edit/delete |
 | Events | `GET/POST/PATCH/DELETE /api/events[/:id]` | CRUD; `suppliersRegistered` and `prospectsRegistered` computed (the prospect **count** only — the list has its own endpoint) |
@@ -1109,7 +1193,7 @@ prospect interest as writes.
 | Strategy | `GET /api/strategy/entries` / `PATCH /api/strategy/entries/:id` | inline needs edit (existing entry only) |
 | | `PATCH /api/strategy/entries/by-commodity/:commodity` | **upsert** needs by commodity name — creates the entry if the commodity never had one (the drilldown editor uses this) |
 | | `GET /api/strategy/overview` | `CommodityStrategyRow[]` (same algorithm as `StrategyPage.tsx`) |
-| | `GET /api/strategy/commodity/:commodity` | drilldown row + its suppliers |
+| | `GET /api/strategy/commodity/:commodity` | drilldown row + its suppliers (**list DTO**, §2.0c) |
 | | `GET/POST/PATCH/DELETE /api/strategy/mrl[/:id]` | MRL CRUD / inline edit |
 | Reports | `GET /api/reports/weekly?from&to[&commodityId]` | week-over-week diff (see §2.2); **400** if `from`/`to` missing/malformed or `from > to` |
 | | `GET /api/reports/weekly/latest[?commodityId]` | same, for the last 7 days ending today |
@@ -1719,7 +1803,16 @@ decisión de esquema fuera del alcance de esta tarea.
 
 ## 6. Test summary
 
-`npm test` → **460 passing** (vitest). `tests/integration/users.test.ts` now also covers the
+`npm test` → **591 passing** (vitest). On Windows, run it from a path with an
+uppercase drive letter (`C:\…`). From Git Bash's `/c/…` the cwd is `c:/…` and
+vitest reports "No test suite found" for every file.
+`tests/integration/supplierListPayload.test.ts` (§2.0c) checks every supplier list
+route: the query uses the list include (no documents, notes, history, parts or
+commercialInfo, and prelimParts narrowed to `take: 1`), and the response has no
+`LIST_OMITTED_FIELDS` even when the row carries that data. It also checks that
+both detail routes still load and return notes, history, documents and parts,
+and that `prelim_hasParts`/`prelim_firstPartNumber` agree between the two
+shapes. `tests/integration/users.test.ts` now also covers the
 Key User rules: a non-Key-User SSD may grant/promote `'SSD'` but gets **403** demoting or
 deleting an existing SSD; the Key User (`SSD_KEY_USER_EMAIL`) can demote/delete another SSD
 but gets **403** on themselves; with the env var unset, nobody can demote/delete an SSD;

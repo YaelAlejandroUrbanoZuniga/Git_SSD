@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faArrowUpRightFromSquare, faCircleCheck, faEye, faHourglassHalf } from '@fortawesome/free-solid-svg-icons';
-import type { CompletedSupplier, TrackerSupplier } from '../../types';
+import type { CompletedSupplierListItem, SupplierListItem } from '../../types';
 import { getCompletedSuppliers } from '../../services/suppliersService';
 import { getIntelexPhaseSuppliers } from '../../services/trackerService';
 import { ApiError } from '../../services/api.config';
@@ -48,8 +48,8 @@ export function TrackerCompleted() {
   const [searchTerm, setSearchTerm] = useState('');
   const [commodityFilter, setCommodityFilter] = useState('');
   const [buyerFilter, setBuyerFilter] = useState('');
-  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplier[]>([]);
-  const [monitoringSuppliers, setMonitoringSuppliers] = useState<TrackerSupplier[]>([]);
+  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplierListItem[]>([]);
+  const [monitoringSuppliers, setMonitoringSuppliers] = useState<SupplierListItem[]>([]);
   const [loadingClosed, setLoadingClosed] = useState(true);
   const [loadingMonitoring, setLoadingMonitoring] = useState(true);
 
@@ -99,7 +99,7 @@ export function TrackerCompleted() {
   );
 
   // One filter set drives both sections.
-  function applyFilters<T extends TrackerSupplier>(rows: T[]): T[] {
+  function applyFilters<T extends SupplierListItem>(rows: T[]): T[] {
     const byDropdowns = rows.filter(s =>
       (!commodityFilter || s.commodity === commodityFilter) &&
       (!buyerFilter || matchesUnassignable(s.buyer, buyerFilter)),
@@ -123,14 +123,14 @@ export function TrackerCompleted() {
   const clearFilters = () => { setCommodityFilter(''); setBuyerFilter(''); };
 
   type COSortField = 'folio' | 'name' | 'country' | 'commodity' | 'buyer' | 'completedDate' | 'completedBy';
-  const { sortField, sortDir, handleSort: handleCOSort, sortedRows: sorted } = useTableSort<CompletedSupplier, COSortField>(
+  const { sortField, sortDir, handleSort: handleCOSort, sortedRows: sorted } = useTableSort<CompletedSupplierListItem, COSortField>(
     filtered,
     (s, field) => (field === 'completedDate' ? new Date(s.completedDate) : s[field]),
   );
 
   type MOSortField = 'folio' | 'name' | 'commodity' | 'level' | 'l2Real' | 'buyer';
   const { sortField: moSortField, sortDir: moSortDir, handleSort: handleMOSort, sortedRows: sortedMonitoring } =
-    useTableSort<TrackerSupplier, MOSortField>(filteredMonitoring, (s, field) => {
+    useTableSort<SupplierListItem, MOSortField>(filteredMonitoring, (s, field) => {
       switch (field) {
         case 'level': return INTELEX_HANDOFF_LEVELS.indexOf(s.intelex_currentLevel);
         case 'l2Real': return s.intelex_l2Real;

@@ -11,7 +11,7 @@ import {
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { useEffect, useRef, useState } from 'react';
 import type {
-  BlacklistedSupplier, CompletedSupplier, TrackerSupplier, ScoutingEvent, RecentActivityItem,
+  BlacklistedSupplierListItem, CompletedSupplierListItem, SupplierListItem, ScoutingEvent, RecentActivityItem,
 } from '../types';
 import { TRACKER_STAGE_CONFIG, type StageConfigEntry } from '../constants/stage-config';
 import {
@@ -79,9 +79,9 @@ function activityFor(item: RecentActivityItem): ActivityItem {
 
 /** All Home derivations in one pass, so the JSX reads pre-computed values. */
 function buildHomeData(
-  tracker: TrackerSupplier[],
-  blacklisted: BlacklistedSupplier[],
-  completed: CompletedSupplier[],
+  tracker: SupplierListItem[],
+  blacklisted: BlacklistedSupplierListItem[],
+  completed: CompletedSupplierListItem[],
   events: ScoutingEvent[],
   recentActivity: RecentActivityItem[],
 ) {
@@ -122,7 +122,7 @@ function buildHomeData(
   // first, then yellow ones filling any remaining slots — never green/null.
   // Computed once here (not on every render/navigation) since the tracker
   // snapshot only reflects reality as of this page load.
-  const byDaysDesc = (a: TrackerSupplier, b: TrackerSupplier) => (b.daysSinceParkingLot ?? 0) - (a.daysSinceParkingLot ?? 0);
+  const byDaysDesc = (a: SupplierListItem, b: SupplierListItem) => (b.daysSinceParkingLot ?? 0) - (a.daysSinceParkingLot ?? 0);
   const criticalSuppliers = [
     ...tracker.filter(s => s.globalSla === 'red').sort(byDaysDesc),
     ...tracker.filter(s => s.globalSla === 'yellow').sort(byDaysDesc),
@@ -212,7 +212,7 @@ const CRITICAL_STACK_HEIGHT = 92;
  *  itself can't be transitioned — the swap there is instant, which reads fine
  *  because the transform motion carries all the visible weight. */
 function CriticalSupplierLayer({ supplier, width, offsetPx, scale, zIndex, tinted, onClick }: {
-  supplier: TrackerSupplier; width: number; offsetPx: number; scale: number; zIndex: number; tinted: boolean; onClick: () => void;
+  supplier: SupplierListItem; width: number; offsetPx: number; scale: number; zIndex: number; tinted: boolean; onClick: () => void;
 }) {
   const style = stageStyle[supplier.stage];
   const slaKey = supplier.globalSla as 'red' | 'yellow';

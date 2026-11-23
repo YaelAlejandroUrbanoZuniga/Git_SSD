@@ -12,7 +12,10 @@ import {
   INTELEX_EFFICIENCY_GLOBAL_KEY,
   INTELEX_EFFICIENCY_LEVELS,
 } from '../domain/intelexEfficiency';
-import { supplierInclude, toSupplierDTO } from '../mappers/supplierMapper';
+import {
+  supplierInclude, supplierListInclude, toSupplierDTO, toSupplierListDTO,
+} from '../mappers/supplierMapper';
+import { startListTimer } from './listTiming';
 import { immexNameFromAnswer, normalizeConfidence } from './catalogMapping';
 import { syncSupplierSla, syncSuppliersSla } from './slaService';
 import {
@@ -28,8 +31,12 @@ interface SupplierSearchParams {
   status?: string; // ACTIVE | BLACKLISTED | COMPLETED
 }
 
-/** Master list: tracker + blacklisted (mirror of frontend getSuppliers). */
+/**
+ * Master list: tracker + blacklisted (mirror of frontend getSuppliers).
+ * List DTO — no notes/history/documents/parts; getSupplierById has them.
+ */
 export async function listSuppliers(prisma: PrismaClient, params: SupplierSearchParams = {}) {
+  const done = startListTimer(`suppliers.list status=${params.status ?? 'all'}`);
   const where: Prisma.SupplierWhereInput = {};
   if (params.status) where.status = { is: { name: params.status } };
   if (params.stage) where.stage = { is: { name: params.stage } };
@@ -44,10 +51,12 @@ export async function listSuppliers(prisma: PrismaClient, params: SupplierSearch
   }
   const rows = await prisma.supplier.findMany({
     where,
-    include: supplierInclude,
+    include: supplierListInclude,
     orderBy: { folio: 'asc' },
   });
-  return (await syncSuppliersSla(prisma, rows)).map(toSupplierDTO);
+  const result = (await syncSuppliersSla(prisma, rows)).map(toSupplierListDTO);
+  done(result);
+  return result;
 }
 
 export async function listByStatus(prisma: PrismaClient, status: 'ACTIVE' | 'BLACKLISTED' | 'COMPLETED') {

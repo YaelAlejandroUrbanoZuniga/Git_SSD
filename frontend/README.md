@@ -89,6 +89,35 @@ not change it…"*) and does not surface `err.message`. `TabProspects` handles 4
 separately, checking `err.status === 403` directly, because there the right
 response is to re-sync the row rather than to explain a gate.
 
+### List items vs. full suppliers — `SupplierListItem`
+
+Every supplier **list** call returns `SupplierListItem` (or
+`BlacklistedSupplierListItem` / `CompletedSupplierListItem`), not
+`TrackerSupplier`. That covers `getSuppliers`, `getTrackerSuppliers` (both
+services), `getBlacklistedSuppliers`, `getCompletedSuppliers`,
+`getIntelexPhaseSuppliers` and `getCommodityDrilldown`. The list type is the
+full type minus `SupplierListOmittedField`, which `src/types/index.ts` defines:
+notes, history, documents, parts, `prelim_parts`, the commercial profile, and
+most of the company/technical profile. The backend leaves those out of list
+responses to keep lists fast; see backend/README.md §2.0c for the field audit
+and the before/after timings.
+
+- The omitted fields are **absent**, not empty. If a list item were cast to
+  `TrackerSupplier`, it would quietly show "no notes / no history". Don't cast:
+  when a screen needs one of these fields, load the detail with
+  `getTrackerSupplier` / `getSupplierById`, as every detail page already does.
+- Helpers and components that only display list data take `SupplierListItem`
+  (`SupplierTrackerCard`, `stageFilterConfig`, `getInfoCompletionPercent`,
+  `IntelexLevelSections`, `MoveStageModal`, …). A full `TrackerSupplier` is
+  still assignable to them, so detail pages can pass theirs.
+- The card's "PN:" line and the Supplier Evaluation completion % read
+  `prelim_firstPartNumber` / `prelim_hasParts`. The backend derives both from
+  the part list and sends them on lists and on the detail.
+- `npx tsc -b` enforces all of this. Reading an omitted field from list data is
+  a compile error, so you need the detail type, or a backend change that adds
+  the field to the list (see "Moving a field back onto the list" in the backend
+  README).
+
 ### 500s carry a reference code
 
 The backend stamps every request with a short `requestId`, prints it on its `[req]`
@@ -1034,8 +1063,11 @@ percent = round(filled fields of the current stage / total fields of that stage 
   the prefill modal shows ~31%, its 10 prefilled fields out of 32).
 - **Filled** means not `null`/`undefined`, not a blank or whitespace-only string,
   and not an empty list. **`false` and `0` count as filled** — they are real
-  answers. `prelim_parts` is one key covering the whole Competitiveness tab: it
-  counts once the list holds at least one part.
+  answers. The whole Competitiveness tab is one key, **`prelim_hasParts`**. It
+  is the server-side summary of `prelim_parts`, because list items don't carry
+  the part list (see "List items vs. full suppliers"). It counts once the
+  supplier has at least one part. Here `false` means "no parts", so it is the
+  one boolean where `false` counts as missing.
 - **Intelex Handoff** is computed the same way; it no longer returns a hardcoded
   100.
 - **Terminal suppliers.** A blacklisted row already arrives carrying the stage it
@@ -1047,8 +1079,11 @@ percent = round(filled fields of the current stage / total fields of that stage 
 **The field lists are exported constants**, one per stage —
 `SCOUTING_EVENT_FIELDS` (27), `PARKING_LOT_FIELDS` (16),
 `PRELIMINARY_EVALUATION_FIELDS` (32), `SUPPLIER_EVALUATION_FIELDS` (15),
-`INTELEX_HANDOFF_FIELDS` (14) — typed `readonly (keyof TrackerSupplier)[]`, so a
-key that no longer exists on the type is a compile error. They are transcribed
+`INTELEX_HANDOFF_FIELDS` (14). They are typed `readonly (keyof SupplierListItem)[]`,
+so a key that no longer exists on the type is a compile error, and so is a key that
+the list endpoints don't send. The card runs on list items, so every field
+counted here must be on the list. The backend list DTO keeps `dunsNumber`,
+`website`, `phone`, `contactEmail` and `certifications` for exactly this reason. They are transcribed
 from the **read-only tab components** in `pages/tracker/read-only-tabs.tsx`
 (`TabROParkingOverview`, `TabROPrelimOverview`, `TabROSEFundamentals`, …), which
 are the authoritative enumeration of what each stage holds. **Adding a field to a

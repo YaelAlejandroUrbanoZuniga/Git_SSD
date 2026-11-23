@@ -1,4 +1,4 @@
-import type { TrackerSupplier, TrackerStage, SLAStatus } from '../types';
+import type { SupplierListItem, TrackerStage, SLAStatus } from '../types';
 import { TRACKER_STAGE_CONFIG } from '../constants/stage-config';
 import { BRAND_COLORS } from '../constants/designTokens';
 
@@ -130,7 +130,7 @@ export function getDocsBarColor(percent: number): string {
 // any of them become mandatory is a separate, still-open decision.
 
 /** Scouting Event — Scouting Event, Supplier Info, Attendees, Agenda, Next Step. */
-export const SCOUTING_EVENT_FIELDS: readonly (keyof TrackerSupplier)[] = [
+export const SCOUTING_EVENT_FIELDS: readonly (keyof SupplierListItem)[] = [
   // Scouting Event tab
   'scoutingInput', 'buyer', 'name', 'commodity', 'country', 'productType',
   // Supplier Info tab
@@ -145,7 +145,7 @@ export const SCOUTING_EVENT_FIELDS: readonly (keyof TrackerSupplier)[] = [
 ];
 
 /** Parking Lot — Overview, Contact, Details. */
-export const PARKING_LOT_FIELDS: readonly (keyof TrackerSupplier)[] = [
+export const PARKING_LOT_FIELDS: readonly (keyof SupplierListItem)[] = [
   // Overview tab
   'parkingOnboardingDate', 'parkingSubStatus', 'parkingScoutingInput', 'parkingBuyer',
   'parkingCommodity', 'parkingProductType', 'parkingB2BMeeting',
@@ -157,7 +157,7 @@ export const PARKING_LOT_FIELDS: readonly (keyof TrackerSupplier)[] = [
 ];
 
 /** Preliminary Evaluation — Overview, Capabilities (Visit moved to Supplier Evaluation). */
-export const PRELIMINARY_EVALUATION_FIELDS: readonly (keyof TrackerSupplier)[] = [
+export const PRELIMINARY_EVALUATION_FIELDS: readonly (keyof SupplierListItem)[] = [
   // Overview tab
   'prelim_startDate', 'prelim_priority', 'prelim_scoutingInput', 'prelim_buyer',
   'prelim_commodity', 'prelim_primaryDriver', 'prelim_ssdLeader', 'prelim_sdeLeader',
@@ -175,16 +175,19 @@ export const PRELIMINARY_EVALUATION_FIELDS: readonly (keyof TrackerSupplier)[] =
 /**
  * Supplier Evaluation — Competitiveness, Fundamentals, Visit.
  *
- * `prelim_parts` is the whole Competitiveness tab in one key: it is a repeatable
- * list, so it counts as one filled field once it holds at least one part, rather
- * than as twelve per-part columns that would swamp the other two tabs.
+ * `prelim_hasParts` is the whole Competitiveness tab in one key: the part list is
+ * repeatable, so it counts as one filled field once it holds at least one part,
+ * rather than as twelve per-part columns that would swamp the other two tabs.
+ * It is the server-side summary of `prelim_parts`, which list items don't carry;
+ * `getInfoCompletionPercent` reads it as a flag (`false` = missing), unlike the
+ * other booleans here, where `false` is a real answer.
  *
  * The Visit fields keep their `prelim_` prefix because those columns stayed in
  * `PreliminaryData` when the tab moved here — see the frontend README.
  */
-export const SUPPLIER_EVALUATION_FIELDS: readonly (keyof TrackerSupplier)[] = [
+export const SUPPLIER_EVALUATION_FIELDS: readonly (keyof SupplierListItem)[] = [
   // Competitiveness tab
-  'prelim_parts',
+  'prelim_hasParts',
   // Fundamentals tab
   'prelim_rfqReceived', 'prelim_ndaSigned', 'prelim_tcsSigned', 'prelim_ttcsSigned',
   'prelim_nsrSigned', 'prelim_sdaSigned', 'prelim_costModel',
@@ -197,7 +200,7 @@ export const SUPPLIER_EVALUATION_FIELDS: readonly (keyof TrackerSupplier)[] = [
  * Intelex Handoff — Record, Timeline. The Efficiency tab contributes nothing:
  * every bar on it is computed from the Timeline dates already counted here.
  */
-export const INTELEX_HANDOFF_FIELDS: readonly (keyof TrackerSupplier)[] = [
+export const INTELEX_HANDOFF_FIELDS: readonly (keyof SupplierListItem)[] = [
   // Record tab ("Days from Pre-eval" is derived, so it is not a field)
   'intelex_recordCreationDate', 'intelex_investigateRecordNumber',
   // Timeline tab — Expected / Real per level
@@ -213,7 +216,7 @@ export const INTELEX_HANDOFF_FIELDS: readonly (keyof TrackerSupplier)[] = [
  * The one field list per stage. `Completed` has no entry on purpose — see the
  * note on terminal suppliers in `getInfoCompletionPercent`.
  */
-const STAGE_FIELDS: Partial<Record<TrackerStage, readonly (keyof TrackerSupplier)[]>> = {
+const STAGE_FIELDS: Partial<Record<TrackerStage, readonly (keyof SupplierListItem)[]>> = {
   'Scouting Event': SCOUTING_EVENT_FIELDS,
   'Parking Lot': PARKING_LOT_FIELDS,
   'Preliminary Evaluation': PRELIMINARY_EVALUATION_FIELDS,
@@ -249,10 +252,14 @@ function isFilled(value: unknown): boolean {
  * pre-exit stage is not on the wire at all — nothing sensible can be counted,
  * so it returns 0 rather than inventing a denominator.
  */
-export function getInfoCompletionPercent(supplier: TrackerSupplier): number {
+export function getInfoCompletionPercent(supplier: SupplierListItem): number {
   const fields = STAGE_FIELDS[supplier.stage];
   if (!fields || fields.length === 0) return 0;
 
-  const filled = fields.filter(key => isFilled(supplier[key])).length;
+  // prelim_hasParts stands in for the part list: false means "no parts", i.e.
+  // missing — not an answer, the way false is for the other booleans.
+  const filled = fields.filter(key =>
+    key === 'prelim_hasParts' ? supplier.prelim_hasParts === true : isFilled(supplier[key]),
+  ).length;
   return Math.round((filled / fields.length) * 100);
 }

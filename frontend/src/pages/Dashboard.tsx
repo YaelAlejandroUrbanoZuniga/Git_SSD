@@ -13,7 +13,7 @@ import {
   type ChartType, type Plugin,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import type { BlacklistedSupplier, CompletedSupplier, StrategyEntry, TrackerSupplier, ScoutingEvent } from '../types';
+import type { BlacklistedSupplierListItem, CompletedSupplierListItem, StrategyEntry, SupplierListItem, ScoutingEvent } from '../types';
 import { TRACKER_STAGE_CONFIG } from '../constants/stage-config';
 import { COMMODITIES, PENDING_GSM_COMMODITY } from '../constants/catalogs';
 import {
@@ -364,16 +364,16 @@ function countBy<T>(items: T[], key: (item: T) => string): [string, number][] {
 }
 
 interface DashboardSource {
-  tracker: TrackerSupplier[];
-  blacklisted: BlacklistedSupplier[];
-  completed: CompletedSupplier[];
+  tracker: SupplierListItem[];
+  blacklisted: BlacklistedSupplierListItem[];
+  completed: CompletedSupplierListItem[];
   events: ScoutingEvent[];
 }
 
 const EMPTY_SOURCE: DashboardSource = { tracker: [], blacklisted: [], completed: [], events: [] };
 
 /** An in-period supplier with the stage it is counted under on Visuals. */
-interface StagedSupplier { s: TrackerSupplier; stage: string }
+interface StagedSupplier { s: SupplierListItem; stage: string }
 
 /**
  * The global Period pass — the only derivation every card shares. Suppliers
@@ -385,7 +385,7 @@ interface StagedSupplier { s: TrackerSupplier; stage: string }
  * card can describe its own scope (`describeScope`) in the exports.
  */
 function buildPeriodData(source: DashboardSource, range: DateRange | null, period: ReportPeriod) {
-  const byOnboarding = (s: TrackerSupplier) => s.onboardingDate;
+  const byOnboarding = (s: SupplierListItem) => s.onboardingDate;
   const tracker = filterByDate(source.tracker, byOnboarding, range);
   const blacklisted = filterByDate(source.blacklisted, byOnboarding, range);
   const completed = filterByDate(source.completed, byOnboarding, range);

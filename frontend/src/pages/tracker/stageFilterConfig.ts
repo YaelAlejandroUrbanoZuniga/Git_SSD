@@ -1,4 +1,4 @@
-import type { TrackerSupplier } from '../../types';
+import type { SupplierListItem } from '../../types';
 import { INTELEX_LEVELS } from '../../constants/intelex-levels';
 import { SUB_STATUSES, ENTRY_SOURCES } from '../../constants/catalogs';
 
@@ -23,20 +23,20 @@ const OTHER_LEVEL = 'Other';
 export interface StageFilterDef {
   key: string;
   label: string;
-  getOptions: (suppliers: TrackerSupplier[]) => string[];
-  matches: (supplier: TrackerSupplier, value: string) => boolean;
+  getOptions: (suppliers: SupplierListItem[]) => string[];
+  matches: (supplier: SupplierListItem, value: string) => boolean;
 }
 
 /** Equality on a nullable string field, with `NOT_SET` standing in for null/empty. */
-function nullableEquals(getValue: (s: TrackerSupplier) => string | null) {
-  return (supplier: TrackerSupplier, value: string) =>
+function nullableEquals(getValue: (s: SupplierListItem) => string | null) {
+  return (supplier: SupplierListItem, value: string) =>
     value === NOT_SET ? !getValue(supplier) : getValue(supplier) === value;
 }
 
 /** Options derived from the values actually present in the loaded suppliers. */
 function dynamicOptions(
-  suppliers: TrackerSupplier[],
-  getValue: (s: TrackerSupplier) => string | null,
+  suppliers: SupplierListItem[],
+  getValue: (s: SupplierListItem) => string | null,
   includeNotSet = false,
 ): string[] {
   const values = suppliers.map(getValue);
@@ -49,13 +49,13 @@ function fixedOptions(values: readonly string[], includeNotSet = false): string[
   return includeNotSet ? [...values, NOT_SET] : [...values];
 }
 
-function visitStatus(supplier: TrackerSupplier): 'Not planned' | 'Planned' | 'Completed' {
+function visitStatus(supplier: SupplierListItem): 'Not planned' | 'Planned' | 'Completed' {
   if (supplier.prelim_visitDateCompleted) return 'Completed';
   if (supplier.prelim_visitDatePlanned) return 'Planned';
   return 'Not planned';
 }
 
-export const STAGE_FILTER_CONFIG: Partial<Record<TrackerSupplier['stage'], StageFilterDef[]>> = {
+export const STAGE_FILTER_CONFIG: Partial<Record<SupplierListItem['stage'], StageFilterDef[]>> = {
   'Scouting Event': [
     {
       key: 'event',

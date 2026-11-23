@@ -1,6 +1,18 @@
 import type { PrismaClient } from '@prisma/client';
 import { resolveSla } from '../domain/sla';
-import type { SupplierWithRelations } from '../mappers/supplierMapper';
+import type { SupplierListRow } from '../mappers/supplierMapper';
+
+/**
+ * The columns/relations the SLA sync reads and writes. Both the list include
+ * (supplierListInclude) and the detail include (supplierInclude) carry them,
+ * so either row kind can go through here and come back with its own type.
+ */
+export type SlaSyncRow = Pick<
+  SupplierListRow,
+  | 'id' | 'status' | 'stage' | 'sla' | 'slaId' | 'globalSla' | 'globalSlaId'
+  | 'parkingData' | 'preliminaryData' | 'intelexData'
+  | 'stageEnteredAt' | 'onboardingDate' | 'daysInStage' | 'daysSinceParkingLot'
+>;
 
 /**
  * Reconciles the persisted SLA (FK_Sla / FK_GlobalSla) and the two day counters
@@ -26,11 +38,11 @@ import type { SupplierWithRelations } from '../mappers/supplierMapper';
  * Terminal suppliers (blacklisted / completed) are skipped: their clock stopped
  * when they left the tracker, and the colour at exit is part of the record.
  */
-export async function syncSuppliersSla(
+export async function syncSuppliersSla<T extends SlaSyncRow>(
   prisma: PrismaClient,
-  rows: SupplierWithRelations[],
+  rows: T[],
   now: Date = new Date(),
-): Promise<SupplierWithRelations[]> {
+): Promise<T[]> {
   const pending = rows.flatMap(row => {
     if (row.status.name !== 'ACTIVE') return [];
 
@@ -99,11 +111,11 @@ export async function syncSuppliersSla(
 }
 
 /** Convenience wrapper for the single-row read paths. */
-export async function syncSupplierSla(
+export async function syncSupplierSla<T extends SlaSyncRow>(
   prisma: PrismaClient,
-  row: SupplierWithRelations,
+  row: T,
   now: Date = new Date(),
-): Promise<SupplierWithRelations> {
+): Promise<T> {
   const [synced] = await syncSuppliersSla(prisma, [row], now);
   return synced;
 }

@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faBinoculars, faCirclePause, faClipboardCheck, faFileContract, faHandshake, faBuilding } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import type { TrackerSupplier, SLAStatus } from '../../types';
+import type { SupplierListItem, SLAStatus } from '../../types';
 import { TRACKER_STAGE_CONFIG } from '../../constants/stage-config';
 import { STAGE_FILTER_CONFIG } from './stageFilterConfig';
 import { getTrackerSuppliers } from '../../services/trackerService';
@@ -54,16 +54,16 @@ export function TrackerStage() {
   const toast = useToast();
   const decodedStage = decodeURIComponent(stageName ?? '');
   const stageConfig = TRACKER_STAGE_CONFIG.find(s => s.name === decodedStage);
-  const stageFilters = STAGE_FILTER_CONFIG[decodedStage as TrackerSupplier['stage']] ?? [];
+  const stageFilters = STAGE_FILTER_CONFIG[decodedStage as SupplierListItem['stage']] ?? [];
 
-  const [stageSuppliers, setStageSuppliers] = useState<TrackerSupplier[]>([]);
+  const [stageSuppliers, setStageSuppliers] = useState<SupplierListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   // The API already filters the board to Direct material and ACTIVE+COMPLETED.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    getTrackerSuppliers(decodedStage as TrackerSupplier['stage'])
+    getTrackerSuppliers(decodedStage as SupplierListItem['stage'])
       .then(list => { if (!cancelled) setStageSuppliers(list); })
       .catch(err => {
         if (cancelled) return;
@@ -88,7 +88,7 @@ export function TrackerStage() {
     setDaysFilter((searchParams.get('daysOperator') as 'gt' | 'lt' | null) ?? '');
     setDaysValue(searchParams.get('daysValue') ?? '');
     const seeded: Record<string, string> = {};
-    (STAGE_FILTER_CONFIG[decodedStage as TrackerSupplier['stage']] ?? []).forEach(f => {
+    (STAGE_FILTER_CONFIG[decodedStage as SupplierListItem['stage']] ?? []).forEach(f => {
       seeded[f.key] = searchParams.get(f.key) ?? '';
     });
     setStageFilterValues(seeded);

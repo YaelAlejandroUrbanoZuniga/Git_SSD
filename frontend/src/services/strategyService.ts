@@ -1,6 +1,6 @@
 import { apiGet, apiPatch } from './api.config';
 import type {
-  CommodityStrategyRow, TrackerSupplier, StrategyEntry,
+  CommodityStrategyRow, SupplierListItem, StrategyEntry,
 } from '../types';
 
 export function getStrategyEntries(): Promise<StrategyEntry[]> {
@@ -32,6 +32,6 @@ export function getStrategyOverview(): Promise<CommodityStrategyRow[]> {
 
 export function getCommodityDrilldown(
   commodity: string,
-): Promise<{ row: CommodityStrategyRow; suppliers: TrackerSupplier[] }> {
+): Promise<{ row: CommodityStrategyRow; suppliers: SupplierListItem[] }> {
   return apiGet(`/strategy/commodity/${encodeURIComponent(commodity)}`);
 }

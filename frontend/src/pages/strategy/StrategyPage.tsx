@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faChevronRight, faCheck, faTimes, faPen, faEye, faBullseye, faLayerGroup, faHourglassHalf, faClipboardList, faBuilding, faChartBar } from '@fortawesome/free-solid-svg-icons';
-import type { StrategyEntry, TrackerSupplier, CompletedSupplier, MRLRequirement } from '../../types';
+import type { StrategyEntry, SupplierListItem, CompletedSupplierListItem, MRLRequirement } from '../../types';
 import { COMMODITIES } from '../../constants/catalogs';
 import { getStrategyEntries, upsertStrategyNeeds } from '../../services/strategyService';
 import { getCompletedSuppliers, getTrackerSuppliers } from '../../services/suppliersService';
@@ -73,7 +73,7 @@ function RemainingBadge({ remaining }: { remaining: number }) {
  * The flag is declared here instead of being cast away at each point of use with
  * `(s as any).isCompleted`, which hid the fact that it exists at all.
  */
-type DrilldownSupplier = TrackerSupplier & { isCompleted?: boolean };
+type DrilldownSupplier = SupplierListItem & { isCompleted?: boolean };
 
 function DrilldownView({ row, suppliers, onBack, onNeedsSaved }: {
   row: StrategyRow;
@@ -389,8 +389,8 @@ export function StrategyPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const [entries, setEntries] = useState<StrategyEntry[]>([]);
-  const [trackerSuppliers, setTrackerSuppliers] = useState<TrackerSupplier[]>([]);
-  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplier[]>([]);
+  const [trackerSuppliers, setTrackerSuppliers] = useState<SupplierListItem[]>([]);
+  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplierListItem[]>([]);
   const [mrlRequirements, setMrlRequirements] = useState<MRLRequirement[]>([]);
   const [loading, setLoading] = useState(true);
 

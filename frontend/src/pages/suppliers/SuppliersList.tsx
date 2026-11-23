@@ -7,7 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { TRACKER_STAGE_CONFIG } from '../../constants/stage-config';
 import { EmptyState } from '../../components/EmptyState';
-import type { TrackerSupplier } from '../../types';
+import type { SupplierListItem } from '../../types';
 import {
   getBlacklistedSuppliers, getCompletedSuppliers, getTrackerSuppliers,
 } from '../../services/suppliersService';
@@ -27,7 +27,7 @@ import { AddSupplierRouterModal } from '../tracker/AddSupplierRouterModal';
 import { ACCENT_COLORS, BRAND_COLORS, NEUTRAL_COLORS } from '../../constants/designTokens';
 
 type SortField = 'name' | 'folio' | 'commodity' | 'stage' | 'country' | 'buyer' | 'daysInStage';
-type ListedSupplier = TrackerSupplier & { isBlacklisted?: boolean; isCompleted?: boolean };
+type ListedSupplier = SupplierListItem & { isBlacklisted?: boolean; isCompleted?: boolean };
 
 /**
  * The master list is the three server-side lists merged, tagged with which one
@@ -43,7 +43,7 @@ async function fetchAllSuppliers(): Promise<ListedSupplier[]> {
   return [
     ...tracker,
     ...blacklisted.map(s => ({
-      ...s, stage: 'Blacklisted' as TrackerSupplier['stage'], isBlacklisted: true,
+      ...s, stage: 'Blacklisted' as SupplierListItem['stage'], isBlacklisted: true,
     })),
     ...completed.map(s => ({ ...s, isCompleted: true })),
   ];

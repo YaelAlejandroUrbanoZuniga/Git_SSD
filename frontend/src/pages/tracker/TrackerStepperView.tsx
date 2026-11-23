@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBinoculars, faCirclePause, faClipboardCheck, faFileContract, faHandshake, faCircleCheck, faBan, faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import type { BlacklistedSupplier, CompletedSupplier, TrackerSupplier } from '../../types';
+import type { BlacklistedSupplierListItem, CompletedSupplierListItem, SupplierListItem } from '../../types';
 import { TRACKER_STAGE_CONFIG } from '../../constants/stage-config';
 import {
   getBlacklistedSuppliers, getCompletedSuppliers, getTrackerSuppliers,
@@ -34,9 +34,9 @@ export function TrackerStepperView() {
   const toast = useToast();
   const [expandedStage, setExpandedStage] = useState<string | null>(null);
 
-  const [trackerSuppliers, setTrackerSuppliers] = useState<TrackerSupplier[]>([]);
-  const [blacklistedSuppliers, setBlacklistedSuppliers] = useState<BlacklistedSupplier[]>([]);
-  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplier[]>([]);
+  const [trackerSuppliers, setTrackerSuppliers] = useState<SupplierListItem[]>([]);
+  const [blacklistedSuppliers, setBlacklistedSuppliers] = useState<BlacklistedSupplierListItem[]>([]);
+  const [completedSuppliers, setCompletedSuppliers] = useState<CompletedSupplierListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -265,7 +265,7 @@ function StagePreviewBox({
   stageColor, suppliers, onNavigateToStage,
 }: {
   stageColor: string;
-  suppliers: import('../../types').TrackerSupplier[];
+  suppliers: import('../../types').SupplierListItem[];
   onNavigateToStage: () => void;
 }) {
   const preview = [...suppliers]

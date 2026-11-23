@@ -1,7 +1,7 @@
 import { apiGet, apiPatch, apiPost } from './api.config';
 import { TERMINAL_STAGE_CONFIG, type StageConfigEntry } from '../constants/stage-config';
 import type { IntelexPhase } from '../constants/intelex-levels';
-import type { TrackerStage, TrackerSupplier, SubStatus } from '../types';
+import type { SubStatus, SupplierListItem, TrackerStage, TrackerSupplier } from '../types';
 
 /**
  * Stage colours/icons for the whole app.
@@ -15,8 +15,11 @@ export async function getTrackerStageConfig(): Promise<StageConfigEntry[]> {
   return [...working, ...TERMINAL_STAGE_CONFIG];
 }
 
-/** Board list: ACTIVE + COMPLETED, Direct material only (backend business rule). */
-export function getTrackerSuppliers(stage?: TrackerStage): Promise<TrackerSupplier[]> {
+/**
+ * Board list: ACTIVE + COMPLETED, Direct material only (backend business rule).
+ * List items — no notes/history/documents/parts (see SupplierListItem).
+ */
+export function getTrackerSuppliers(stage?: TrackerStage): Promise<SupplierListItem[]> {
   return apiGet(`/tracker/suppliers${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`);
 }
 
@@ -25,7 +28,7 @@ export function getTrackerSuppliers(stage?: TrackerStage): Promise<TrackerSuppli
  * filtered by the backend from the live level. Still Intelex Handoff suppliers:
  * this is a view, not a stage.
  */
-export function getIntelexPhaseSuppliers(phase: IntelexPhase): Promise<TrackerSupplier[]> {
+export function getIntelexPhaseSuppliers(phase: IntelexPhase): Promise<SupplierListItem[]> {
   return apiGet(`/tracker/suppliers?stage=${encodeURIComponent('Intelex Handoff')}&phase=${phase}`);
 }
 

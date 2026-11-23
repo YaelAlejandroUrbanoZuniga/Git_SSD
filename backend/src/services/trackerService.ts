@@ -20,7 +20,10 @@ import {
   intelexLevelsOfPhase,
   type IntelexPhase,
 } from '../domain/intelexLevels';
-import { supplierInclude, toSupplierDTO } from '../mappers/supplierMapper';
+import {
+  supplierInclude, supplierListInclude, toSupplierDTO, toSupplierListDTO,
+} from '../mappers/supplierMapper';
+import { startListTimer } from './listTiming';
 import { syncSupplierSla, syncSuppliersSla } from './slaService';
 import { categoryForStageAdvance, notifyTeam } from './notificationsService';
 import type { AuthUser } from '../middleware/auth';
@@ -39,6 +42,8 @@ export function getStageConfig() {
  * stage count.
  */
 export async function listByStage(prisma: PrismaClient, stage?: string, phase?: string) {
+  // List DTO — no notes/history/documents/parts; getTrackerSupplier has them.
+  const done = startListTimer(`tracker.listByStage stage=${stage ?? 'all'}${phase ? ` phase=${phase}` : ''}`);
   if (stage !== undefined && !TRACKER_STAGES.includes(stage as TrackerStage)) {
     throw new ValidationError(`Unknown stage: ${stage}`);
   }
@@ -60,10 +65,12 @@ export async function listByStage(prisma: PrismaClient, stage?: string, phase?: 
         ? { intelexData: { is: { currentLevel: { in: intelexLevelsOfPhase(phase as IntelexPhase) } } } }
         : {}),
     },
-    include: supplierInclude,
+    include: supplierListInclude,
     orderBy: { folio: 'asc' },
   });
-  return (await syncSuppliersSla(prisma, rows)).map(toSupplierDTO);
+  const result = (await syncSuppliersSla(prisma, rows)).map(toSupplierListDTO);
+  done(result);
+  return result;
 }
 
 export async function getTrackerSupplier(prisma: PrismaClient, id: string) {

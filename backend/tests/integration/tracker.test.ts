@@ -66,9 +66,12 @@ describe('tracker endpoints', () => {
         scoutingEvent: true, supplierInfo: true, attendees: false, agenda: false, nextStep: false,
       },
       parkingTabsCompleted: null,
-      notes: [],
-      prelim_parts: [],
+      prelim_hasParts: false,
+      prelim_firstPartNumber: null,
     });
+    // List DTO: detail-only relations are absent, not empty (supplierListPayload.test.ts).
+    expect(s).not.toHaveProperty('notes');
+    expect(s).not.toHaveProperty('prelim_parts');
     // flat contract: prelim_/intelex_ fields present even when satellites are absent
     expect(s.prelim_startDate).toBeNull();
     expect(s.intelex_efficiencyL0).toBeNull();

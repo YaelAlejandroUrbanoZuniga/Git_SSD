@@ -1,22 +1,26 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from './api.config';
 import { addSupplierToEvent } from './eventsService';
 import type {
-  BlacklistedSupplier, CompletedSupplier, TrackerSupplier, SupplierNote,
+  BlacklistedSupplier, BlacklistedSupplierListItem, CompletedSupplierListItem,
+  SupplierListItem, TrackerSupplier, SupplierNote,
 } from '../types';
 
-export function getSuppliers(): Promise<(TrackerSupplier | BlacklistedSupplier)[]> {
+// The four list calls return list items (no notes/history/documents/parts —
+// see SupplierListItem); getSupplierById returns the full supplier.
+
+export function getSuppliers(): Promise<(SupplierListItem | BlacklistedSupplierListItem)[]> {
   return apiGet('/suppliers');
 }
 
-export function getTrackerSuppliers(): Promise<TrackerSupplier[]> {
+export function getTrackerSuppliers(): Promise<SupplierListItem[]> {
   return apiGet('/suppliers/tracker');
 }
 
-export function getBlacklistedSuppliers(): Promise<BlacklistedSupplier[]> {
+export function getBlacklistedSuppliers(): Promise<BlacklistedSupplierListItem[]> {
   return apiGet('/suppliers/blacklisted');
 }
 
-export function getCompletedSuppliers(): Promise<CompletedSupplier[]> {
+export function getCompletedSuppliers(): Promise<CompletedSupplierListItem[]> {
   return apiGet('/suppliers/completed');
 }
 

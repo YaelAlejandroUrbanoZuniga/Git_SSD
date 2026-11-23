@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
-import type { TrackerSupplier } from '../../types';
+import type { SupplierListItem } from '../../types';
 import { getStageColor } from '../../utils/tracker-helpers';
 import { ModalHeader } from '../../components/ModalHeader';
 import { MODAL_PANEL_BASE, MODAL_BODY_PADDING, MODAL_MAX_HEIGHT } from '../../components/modalPanelStyle';
@@ -12,7 +12,7 @@ import { useModalTransition } from '../../hooks/useModalTransition';
 import { ACCENT_COLORS, BRAND_COLORS, NEUTRAL_COLORS } from '../../constants/designTokens';
 
 interface Props {
-  supplier: TrackerSupplier;
+  supplier: SupplierListItem;
   onClose: () => void;
   /**
    * `rejectionReason` is only set when moving to Blacklisted; `note` is the

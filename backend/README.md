@@ -992,19 +992,31 @@ in. `Guest` rows and the `Guest` row in `C_Role` remain in the database
 untouched (see `sql/prod/*`, `prisma/seed.ts`) purely as historical data; an
 SSD can still promote one to a real role from User Management.
 
-**SSD can only be granted from the database.** `createUser` and
-`updateUserRole` both reject `'SSD'` with a `ValidationError` (**400**,
-"SSD can only be granted from the database") — the app can never create or
-promote an SSD row. `updateUserRole` and `deleteUser` *also* throw a
-`ValidationError` (**400**) for any row whose **current** role is already
-`SSD` — the app can neither reassign nor delete an SSD user, not even another
-SSD. SSD is the highest-privilege role, so once granted it can only be changed
-with direct DB access; this closes the same-level escalation/demotion path.
-`ValidationError` (400) is used to match the sibling last-SSD guard's status
-code (that older guard is now unreachable for SSD rows but is kept as a second
-line of defence). The frontend mirrors this: SSD rows show "Managed via DB"
-instead of edit/delete, and no role picker (add or edit) offers `SSD`. Covered
-by `tests/integration/users.test.ts`.
+**Granting SSD is open to any SSD; taking it away is gated to one "Key
+User."** `createUser` and `updateUser` both allow `'SSD'` as a target role
+(`ASSIGNABLE_ROLES` is every `AppRole` — see `domain/constants.ts`): any SSD
+can create a user as SSD, or promote an existing user to SSD, from User
+Management. The one thing gated further is the reverse — demoting an
+**existing** SSD to another role, or **deleting** an SSD row — which only the
+single **Key User** may do. The Key User is configured by the
+`SSD_KEY_USER_EMAIL` env var (`config/env.ts`; compared case-insensitively
+against the caller's email, which rides the JWT — see
+`middleware/auth.isSsdKeyUser`), documented in `.env.example`. Anyone else
+attempting either gets a `ForbiddenError` (**403**, naming the Key User). The
+Key User **cannot demote or delete themselves** either (also **403**) — there
+is always at least one way out of that lock only by editing the database
+directly. With `SSD_KEY_USER_EMAIL` unset, **nobody** can demote or delete an
+SSD from the app (the server logs a startup warning — see `server.ts`), same
+as before this feature existed; the database remains the only way. `GET
+/auth/me` exposes the caller's status as `isKeyUser` (also present on the
+`user` object returned by `/auth/login` and `/auth/refresh`) so the UI can
+show/disable the SSD-row actions — the backend re-checks independently on
+every write, so this is UI convenience only, never the authority. The
+frontend mirrors this: SSD is selectable in every role picker, and SSD rows
+only show working role/delete actions for the Key User (others see a
+disabled control with an explanatory tooltip); any SSD can still edit any
+row's display name regardless of role (see `PATCH /api/users/:id` below).
+Covered by `tests/integration/users.test.ts`.
 
 **Non-operational (legacy) rows are hidden from — and reclaimed by — User
 Management.** Before login was closed, anyone who authenticated against AD but
@@ -1073,7 +1085,7 @@ prospect interest as writes.
 | Auth | `POST /api/auth/login` | `{username, password}` → `{token, refreshToken, user}` |
 | | `POST /api/auth/refresh` | rotates refresh token |
 | | `POST /api/auth/logout` | revokes refresh token (idempotent) |
-| | `GET /api/auth/me` | identity from Bearer token |
+| | `GET /api/auth/me` | identity from Bearer token; `user` also carries `isKeyUser` (so does `/auth/login`/`/auth/refresh`'s `user`) — see "Roles y control de acceso" |
 | Tracker | `GET /api/tracker/stage-config` | 5 working stages (color/icon) |
 | | `GET /api/tracker/suppliers[?stage=][&phase=]` | board list (ACTIVE+COMPLETED, Direct only); `phase=development\|monitoring` only with `stage=Intelex Handoff` (see §2.2b) |
 | | `GET /api/tracker/suppliers/:id` | flat `TrackerSupplier` detail |
@@ -1107,9 +1119,9 @@ prospect interest as writes.
 | | `PATCH /api/notifications/:id/read` / `POST /api/notifications/read-all` | scoped to the caller — read-all only touches the caller's rows; marking another user's notification returns **404** (ownership check) |
 | | `DELETE /api/notifications/:id` / `POST /api/notifications/delete` `{ids}` / `DELETE /api/notifications` | delete one / a selection / all — **caller-scoped**, same ownership rule as read: a row that is not the caller's is a **404**, never a 403, so the endpoint can't be used to probe for other users' ids. The batch form is **all-or-nothing** — one foreign id aborts it before anything is deleted. `POST` for the batch because the id list travels in a body |
 | Users | `GET /api/users` | **SSD only.** `{id, username, displayName, email, supervisorName, role}`, ordered by `displayName`. **Non-operational (legacy) rows are excluded** (see below) |
-| | `POST /api/users` | pre-provision `{email, role}` — `role` must be one of `ASSIGNABLE_ROLES` (`'SSD'` and anything outside the catalog are **400**); `username` is a `pending:<local-part>` placeholder until first login stamps the real netid. Email is normalized (trim + lowercase). **Reclaims a non-operational row** with that email, case-insensitively (promotes in place, adds `promotedFromLegacy:true`); **409** only on an operational-user email clash or a username-only clash |
-| | `PATCH /api/users/:id` | `{role}` — same `ASSIGNABLE_ROLES` validation as `POST`; **400 for any SSD row** (SSD is DB-managed, see below); also refuses to demote the last SSD (unreachable now, kept as defence) |
-| | `DELETE /api/users/:id` | **400 for any SSD row** (SSD is DB-managed); a deleted non-SSD user who logs in again is simply denied (**401**) — there is no row left to match, and login never creates one |
+| | `POST /api/users` | pre-provision `{email, role}` — `role` must be one of `ASSIGNABLE_ROLES` (every `AppRole`, **`'SSD'` included**; anything outside the catalog is **400**); `username` is a `pending:<local-part>` placeholder until first login stamps the real netid. Email is normalized (trim + lowercase). **Reclaims a non-operational row** with that email, case-insensitively (promotes in place, adds `promotedFromLegacy:true`); **409** only on an operational-user email clash or a username-only clash |
+| | `PATCH /api/users/:id` | `{role?, displayName?}` — at least one of the two; `role` uses the same `ASSIGNABLE_ROLES` validation as `POST` (SSD included). Demoting an **existing** SSD to another role is **403** unless the caller is the Key User (`SSD_KEY_USER_EMAIL`), who also can't demote themselves (**403**). `displayName` is trimmed, rejected empty or over 100 chars (**400**), and editable by any SSD on any row regardless of role |
+| | `DELETE /api/users/:id` | Deleting an **existing** SSD row is **403** unless the caller is the Key User, who also can't delete themselves (**403**); a deleted non-SSD user who logs in again is simply denied (**401**) — there is no row left to match, and login never creates one |
 | Home | `GET /api/home/summary` | **any authenticated role.** Aggregated + **anonymous** — no supplier name/folio/company/id (see below) |
 | Public intake | `POST /api/public/form-intake` | **The one route outside JWT auth.** Supplier registrations from the external MS Form, relayed by Power Automate. Authenticated by the `x-form-intake-key` shared secret only; **201** `{id, folio}`, **409** `{id, folio}` on a DUNS already on file, **400** on shape, **401** on a bad/missing key, **503** when `FORM_INTAKE_SECRET` is unset (see below) |
 
@@ -1707,9 +1719,11 @@ decisión de esquema fuera del alcance de esta tarea.
 
 ## 6. Test summary
 
-`npm test` → **460 passing** (vitest). `tests/integration/users.test.ts` now also asserts
-that `PATCH`/`DELETE` on an **SSD** row is a **400** ("managed via the database directly")
-even when other SSDs remain — the app can never reassign or delete an SSD user. `tests/unit/textValidation.test.ts` covers the
+`npm test` → **460 passing** (vitest). `tests/integration/users.test.ts` now also covers the
+Key User rules: a non-Key-User SSD may grant/promote `'SSD'` but gets **403** demoting or
+deleting an existing SSD; the Key User (`SSD_KEY_USER_EMAIL`) can demote/delete another SSD
+but gets **403** on themselves; with the env var unset, nobody can demote/delete an SSD;
+`displayName` edits validate non-empty/trimmed/max length and work on any row. `tests/unit/textValidation.test.ts` covers the
 shared `assertMeaningfulText` rule (empty / short / long / every junk value
 case-insensitively / accepts normal text), and the tracker/notes suites were
 extended for the mandatory stage-change note and the structured history columns.
@@ -1802,8 +1816,9 @@ SLA/tracker/notes/auth suites below, the RBAC + user-admin + notification work a
   answer is outside the three — `'In Plan'` is the catalog name, not a Form answer — and the
   retired `hasIMMEX`/`planIMMEX` pair now being stripped as unknown keys rather than
   writing a status nobody chose.
-- `tests/integration/users.test.ts` — full `/api/users` CRUD incl. the **last-SSD guard**
-  (both PATCH and DELETE), 409 on duplicate, 400 on bad email/role.
+- `tests/integration/users.test.ts` — full `/api/users` CRUD incl. the **Key User** rules for
+  demoting/deleting an SSD (both PATCH and DELETE, see "Roles y control de acceso"), 409 on
+  duplicate, 400 on bad email/role/displayName.
 - `tests/unit/eventProspectsRules.test.ts` (15 tests) — the pure prospect rules (§2.0b),
   no Prisma: `normalizeCompanyName` trims and collapses tabs/newlines/runs (and reduces a
   whitespace-only cell to `''`, which the import drops); `interestDeadline` picks the

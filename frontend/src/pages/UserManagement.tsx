@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPencil, faTrash, faPlus, faDatabase, faUsers, faSearchMinus } from '@fortawesome/free-solid-svg-icons';
+import {
+  faPencil, faTrash, faPlus, faUserShield, faUsers, faSearchMinus, faCheck, faXmark,
+} from '@fortawesome/free-solid-svg-icons';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { MODAL_PANEL_BASE, MODAL_BODY_PADDING } from '../components/modalPanelStyle';
@@ -12,20 +14,15 @@ import { FilterField } from '../components/FilterField';
 import { CatalogSelect } from '../components/CatalogSelect';
 import { APP_ROLES, type AppRole } from '../types';
 import { ApiError } from '../services/api.config';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTableSort, sortIcon } from '../hooks/useTableSort';
 import { EMAIL_RE } from './tracker/supplier-forms/payload';
 import { filterBySearch } from '../utils/search-filter';
 import { ACCENT_COLORS, BRAND_COLORS, NEUTRAL_COLORS } from '../constants/designTokens';
 import {
-  createUser, deleteUser, getUsers, updateUserRole, type ManagedUser,
+  createUser, deleteUser, getUsers, updateUser, type ManagedUser,
 } from '../services/usersService';
-
-// SSD is the master role and is assigned ONLY from the database — never from the
-// app (mirrors the backend guards in usersService.updateUserRole/deleteUser).
-// So it is excluded from every role picker here, and SSD rows expose no
-// edit/delete actions (see the table below).
-const ASSIGNABLE_ROLES = APP_ROLES.filter(r => r !== 'SSD');
 
 // Reuses existing palette entries (no new colours): SSD = action red (master),
 // PM = info blue (distinct from the other three roles).
@@ -53,8 +50,9 @@ interface AddModalProps {
 
 function AddUserModal({ onClose, onSave }: AddModalProps) {
   const [email, setEmail] = useState('');
-  // No default role — the admin must explicitly choose one. SSD is
-  // intentionally not selectable — assigned only via the database.
+  // No default role — the admin must explicitly choose one. SSD IS selectable
+  // here: any SSD may create a user as SSD (see backend README "Roles y
+  // control de acceso") — only taking SSD access away is gated further.
   const [role, setRole] = useState<AppRole | ''>('');
   const [emailError, setEmailError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
@@ -92,7 +90,7 @@ function AddUserModal({ onClose, onSave }: AddModalProps) {
               <label style={{ fontSize: 12, fontWeight: 600, color: '#000000', display: 'block', marginBottom: 6 }}>Role</label>
               <select value={role} onChange={e => setRole(e.target.value as AppRole)} style={inputStyle}>
                 <option value="" disabled>Select a role</option>
-                {ASSIGNABLE_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                {APP_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
               </select>
               <span style={{ fontSize: 12, color: BRAND_COLORS.sidebar, display: 'block', marginTop: 4 }}>
                 The name is filled in automatically from Active Directory on the user's first login.
@@ -112,7 +110,10 @@ function AddUserModal({ onClose, onSave }: AddModalProps) {
   );
 }
 
-// ── Edit-user modal (name + email read-only; only role editable) ──
+// ── Edit-user modal (role only — name is edited inline in the table below;
+// email stays read-only, synced from AD). Only rendered for rows the caller
+// is actually allowed to change the role of (see `canManageRole` below), so
+// every role — including SSD — is always offered here. ──
 interface EditModalProps {
   user: ManagedUser;
   onClose: () => void;
@@ -154,10 +155,8 @@ function EditUserModal({ user, onClose, onSave }: EditModalProps) {
             </div>
             <div>
               <label style={{ fontSize: 12, fontWeight: 600, color: '#000000', display: 'block', marginBottom: 6 }}>Role</label>
-              {/* SSD is excluded — it can only be granted from the database, so
-                  the app never offers it as a promotion target either. */}
               <select value={role} onChange={e => setRole(e.target.value as AppRole)} style={inputStyle}>
-                {ASSIGNABLE_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                {APP_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
           </div>
@@ -178,6 +177,7 @@ type UserSortField = 'displayName' | 'role' | 'supervisorName';
 
 export function UserManagement() {
   const toast = useToast();
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
@@ -186,6 +186,10 @@ export function UserManagement() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [supervisorFilter, setSupervisorFilter] = useState('');
+  // Inline name edit — a separate, always-available action (any SSD may rename
+  // any row, including an SSD one) distinct from the role/delete actions below.
+  const [editingName, setEditingName] = useState<{ id: string; value: string } | null>(null);
+  const [savingName, setSavingName] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -197,7 +201,7 @@ export function UserManagement() {
 
   useEffect(load, [toast]);
 
-  /** Surfaces backend errors legibly (400 "last SSD" guards etc. are user-fixable). */
+  /** Surfaces backend errors legibly (403 Key-User guards, 400 validation, etc. are user-fixable). */
   const showError = (err: unknown, fallback: string) => {
     if (err instanceof ApiError) {
       if (err.isPermissionDenied) toast.permissionError();
@@ -227,7 +231,7 @@ export function UserManagement() {
 
   const handleUpdate = async (id: string, role: AppRole): Promise<boolean> => {
     try {
-      await updateUserRole(id, { role });
+      await updateUser(id, { role });
       load();
       toast.success('Role updated');
       return true;
@@ -247,6 +251,28 @@ export function UserManagement() {
     } catch (err) {
       showError(err, 'Could not delete the user.');
       setDeleting(null);
+    }
+  };
+
+  const startEditingName = (user: ManagedUser) => setEditingName({ id: user.id, value: user.displayName });
+
+  const handleSaveName = async () => {
+    if (!editingName) return;
+    const trimmed = editingName.value.trim();
+    if (!trimmed) {
+      toast.validationError('Invalid name', 'Display name is required.');
+      return;
+    }
+    setSavingName(true);
+    try {
+      await updateUser(editingName.id, { displayName: trimmed });
+      load();
+      toast.success('Name updated');
+      setEditingName(null);
+    } catch (err) {
+      showError(err, 'Could not update the name.');
+    } finally {
+      setSavingName(false);
     }
   };
 
@@ -368,9 +394,61 @@ export function UserManagement() {
               {sorted.map((user, i) => {
                 const badge = roleBadge(user.role);
                 const isSsd = user.role === 'SSD';
+                const isSelf = currentUser?.id === user.id;
+                // Any SSD may change/delete a non-SSD row. For an SSD row, only
+                // the Key User may — and not on their own row (see backend
+                // README "Roles y control de acceso").
+                const canManageRole = !isSsd || (!!currentUser?.isKeyUser && !isSelf);
+                const restrictedReason = !currentUser?.isKeyUser
+                  ? "Only the Key User can change an SSD's role or delete an SSD."
+                  : 'You cannot change your own role or delete your own account — ask another SSD, or use the database directly.';
+                const isEditingThisName = editingName?.id === user.id;
                 return (
                   <tr key={user.id} style={{ borderBottom: `1px solid ${NEUTRAL_COLORS.border}`, backgroundColor: i % 2 === 1 ? NEUTRAL_COLORS.panelBg : BRAND_COLORS.cards }}>
-                    <td style={{ padding: '12px 24px', fontSize: 13, fontWeight: 500, color: '#000000' }}>{user.displayName}</td>
+                    <td style={{ padding: '12px 24px', fontSize: 13, fontWeight: 500, color: '#000000' }}>
+                      {isEditingThisName ? (
+                        <div className="flex items-center" style={{ gap: 6 }}>
+                          <input
+                            type="text"
+                            value={editingName.value}
+                            autoFocus
+                            onChange={e => setEditingName({ id: user.id, value: e.target.value })}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') handleSaveName();
+                              if (e.key === 'Escape') setEditingName(null);
+                            }}
+                            style={{ ...inputStyle, padding: '4px 8px', width: 180 }}
+                          />
+                          <button
+                            onClick={handleSaveName}
+                            disabled={savingName}
+                            title="Save"
+                            style={{ background: 'none', border: 'none', cursor: savingName ? 'not-allowed' : 'pointer', padding: 0, color: ACCENT_COLORS.info }}
+                          >
+                            <FontAwesomeIcon icon={faCheck} style={{ fontSize: 13 }} />
+                          </button>
+                          <button
+                            onClick={() => setEditingName(null)}
+                            disabled={savingName}
+                            title="Cancel"
+                            style={{ background: 'none', border: 'none', cursor: savingName ? 'not-allowed' : 'pointer', padding: 0, color: BRAND_COLORS.sidebar }}
+                          >
+                            <FontAwesomeIcon icon={faXmark} style={{ fontSize: 13 }} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center" style={{ gap: 8 }}>
+                          <span>{user.displayName}</span>
+                          <button
+                            onClick={() => startEditingName(user)}
+                            title="Edit name"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: BRAND_COLORS.sidebar, opacity: 0.7 }}
+                          >
+                            <FontAwesomeIcon icon={faPencil} style={{ fontSize: 11 }} />
+                          </button>
+                        </div>
+                      )}
+                    </td>
                     <td style={{ padding: '12px 24px', fontSize: 13, color: BRAND_COLORS.sidebar }}>{user.email ?? '—'}</td>
                     <td style={{ padding: '12px 24px' }}>
                       <span style={{ fontSize: 11, fontWeight: 500, color: badge.color, backgroundColor: badge.bg, padding: '3px 7px', borderRadius: 3 }}>
@@ -379,16 +457,14 @@ export function UserManagement() {
                     </td>
                     <td style={{ padding: '12px 24px', fontSize: 13, color: BRAND_COLORS.sidebar }}>{user.supervisorName ?? '—'}</td>
                     <td style={{ padding: '12px 24px' }}>
-                      {isSsd ? (
-                        // SSD users exist but can't be edited/deleted from the app —
-                        // they are managed directly in the database (see backend guards).
+                      {!canManageRole ? (
                         <span
-                          title="SSD users are managed directly in the database — the app cannot change or remove them."
+                          title={restrictedReason}
                           className="flex items-center"
                           style={{ gap: 5, fontSize: 12, color: BRAND_COLORS.sidebar, fontStyle: 'italic', cursor: 'default' }}
                         >
-                          <FontAwesomeIcon icon={faDatabase} style={{ fontSize: 11, color: BRAND_COLORS.sidebar }} />
-                          Managed via DB
+                          <FontAwesomeIcon icon={faUserShield} style={{ fontSize: 11, color: BRAND_COLORS.sidebar }} />
+                          Key User only
                         </span>
                       ) : (
                         <div className="flex items-center" style={{ gap: 12 }}>

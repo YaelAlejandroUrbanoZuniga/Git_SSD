@@ -11,6 +11,13 @@ export interface AuthUser {
   displayName: string;
   email: string | null;
   role: AppRole;
+  /**
+   * Whether this user is the single "Key User" (`SSD_KEY_USER_EMAIL` on the
+   * backend) — the only one allowed to demote an existing SSD to another role
+   * or delete an SSD row. Purely a UI convenience (show/disable those actions
+   * in UserManagement); the backend re-checks independently on every write.
+   */
+  isKeyUser: boolean;
 }
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -86,14 +93,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     apiGet<MeResponse>('/auth/me')
       .then(res => {
         if (cancelled) return;
-        // /me refreshes id/username/displayName/role; email is kept from the
-        // login/refresh cache since /me doesn't return it.
+        // /me refreshes id/username/displayName/role/isKeyUser; email is kept
+        // from the login/refresh cache since /me doesn't return it.
         setUser(prev => {
           const merged: AuthUser = {
             id: res.user.id,
             username: res.user.username,
             displayName: res.user.displayName,
             role: res.user.role,
+            isKeyUser: res.user.isKeyUser,
             email: prev?.email ?? null,
           };
           localStorage.setItem(USER_KEY, JSON.stringify(merged));

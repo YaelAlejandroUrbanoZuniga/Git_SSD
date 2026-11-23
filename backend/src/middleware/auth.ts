@@ -9,6 +9,14 @@ export interface AuthUser {
   username: string;
   displayName: string;
   role: AppRole;
+  /**
+   * Optional: carried on the JWT (see AccessTokenClaims) purely so
+   * `isSsdKeyUser` below can be evaluated from `req.user` alone, with no extra
+   * DB round-trip, in usersService's write guards. Never returned to the
+   * client via `/auth/me` (see authController.me) — only the derived
+   * `isKeyUser` boolean is.
+   */
+  email?: string | null;
 }
 
 // Demo identity used when AUTH_OPTIONAL=true and no token is sent.
@@ -17,6 +25,7 @@ export const DEMO_USER: AuthUser = {
   username: 'yael.urbano',
   displayName: 'Yael Urbano',
   role: 'SSD',
+  email: null,
 };
 
 declare global {
@@ -32,6 +41,7 @@ interface AccessTokenClaims {
   username: string;
   displayName: string;
   role: AppRole;
+  email?: string | null;
 }
 
 export function signAccessToken(env: AppEnv, user: AuthUser): string {
@@ -39,6 +49,7 @@ export function signAccessToken(env: AppEnv, user: AuthUser): string {
     username: user.username,
     displayName: user.displayName,
     role: user.role,
+    email: user.email ?? null,
   };
   return jwt.sign(claims, env.jwtSecret, {
     subject: user.id,
@@ -65,6 +76,7 @@ export function authenticate(env: AppEnv): RequestHandler {
         username: payload.username,
         displayName: payload.displayName,
         role: payload.role,
+        email: payload.email ?? null,
       };
       return next();
     } catch {
@@ -109,6 +121,19 @@ export const NOTE_WRITE_ROLES: AppRole[] = ['SSD', 'PM', 'Buyer', 'SDE'];
  * two interest routes in routes/events.ts.
  */
 export const PROSPECT_INTEREST_ROLES: AppRole[] = ['SSD', 'PM', 'Buyer', 'SDE'];
+
+/**
+ * Is `user` the single "Key User" configured by `SSD_KEY_USER_EMAIL` (see
+ * config/env.ts)? Compares case-insensitively against the already-normalized
+ * `env.ssdKeyUserEmail`. False whenever the env var is unset (nobody is the Key
+ * User then) or `user` carries no email (e.g. DEMO_USER). The one authority
+ * usersService.updateUser/deleteUser trust to let an SSD be demoted or
+ * deleted, and what authController.me exposes as `isKeyUser` for the UI.
+ */
+export function isSsdKeyUser(env: AppEnv, user: Pick<AuthUser, 'email'> | undefined): boolean {
+  if (!env.ssdKeyUserEmail || !user?.email) return false;
+  return user.email.trim().toLowerCase() === env.ssdKeyUserEmail;
+}
 
 /**
  * Role guard: rejects (403) any authenticated user whose role isn't in the list.

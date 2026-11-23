@@ -221,30 +221,49 @@ Real login is wired end to end (backend commit `2ddaae5`):
   every operational role sees the full nav, **User Management** shows only for
   `SSD`, and **Sign Out** calls `logout()` then navigates to `/login`.
 - **User management** — `pages/UserManagement.tsx` is wired to the real
-  `usersService` (`GET/POST/PATCH/DELETE /api/users`). Add takes only email + role
-  (name is filled from AD on first login); edit shows name/email read-only and edits
-  only the role; delete uses `ConfirmDialog`. Backend business errors (e.g. the
-  400 "Cannot demote/delete the last SSD user") surface as a toast. The table has a
-  free-text **search** (name / email / role, via the shared `SearchBar`), two
-  **filter dropdowns** — **Role** and **Supervisor** — and **sortable columns** (Name,
-  Role, Supervisor — via the shared `useTableSort` hook, see below), plus a
-  **Supervisor** column (`supervisorName ?? '—'`, sourced from LDAP on login — see
-  backend README). The filter options are **derived from the loaded users** (never a
-  fixed list), the Supervisor list drops nulls/blanks (so today it holds only your own
-  supervisor and grows as more of the team signs in and their `SupervisorName` fills
-  from AD), and search + both filters combine as a logical **AND** over the already
-  filtered data. **Non-operational (legacy) rows are hidden** (the backend `listUsers`
-  excludes them); when you "Add" someone whose email already belongs to such a row, the
-  backend **reclaims that row** and the toast reads **"Existing user promoted"** (via
-  `promotedFromLegacy` on the create response) instead of the usual "User added". The
-  Add-user modal has **no default role** — the picker starts on a "Select a role"
-  placeholder and Save stays disabled until one is chosen.
+  `usersService` (`GET/POST/PATCH/DELETE /api/users`). Add takes email + role,
+  with **every** `AppRole` offered including `SSD` (name is filled from AD on
+  first login). Delete uses `ConfirmDialog`. Backend business errors (403s from
+  the Key User guards, 400s from validation) surface as a toast via `showError`.
+  The table has a free-text **search** (name / email / role, via the shared
+  `SearchBar`), two **filter dropdowns** — **Role** and **Supervisor** — and
+  **sortable columns** (Name, Role, Supervisor — via the shared `useTableSort`
+  hook, see below), plus a **Supervisor** column (`supervisorName ?? '—'`,
+  sourced from LDAP on login — see backend README). The filter options are
+  **derived from the loaded users** (never a fixed list), the Supervisor list
+  drops nulls/blanks (so today it holds only your own supervisor and grows as
+  more of the team signs in and their `SupervisorName` fills from AD), and
+  search + both filters combine as a logical **AND** over the already filtered
+  data. **Non-operational (legacy) rows are hidden** (the backend `listUsers`
+  excludes them); when you "Add" someone whose email already belongs to such a
+  row, the backend **reclaims that row** and the toast reads **"Existing user
+  promoted"** (via `promotedFromLegacy` on the create response) instead of the
+  usual "User added". The Add-user modal has **no default role** — the picker
+  starts on a "Select a role" placeholder and Save stays disabled until one is
+  chosen.
   - The `FilterDropdown` here is a local copy of the one in `SuppliersList` (that one
     isn't exported), same look & feel.
-  - **SSD rows are DB-managed.** SSD is the master role and is assigned/removed only
-    from the database (mirrors the backend guards). So SSD rows render **"Managed via
-    DB"** in place of edit/delete, and **no role picker offers `SSD`** (add *or* edit):
-    `ASSIGNABLE_ROLES = APP_ROLES.filter(r => r !== 'SSD')`.
+  - **Name is edited inline, in the table.** A pencil icon next to the display
+    name (every row, including SSD's) swaps it for a text input with
+    save/cancel icons (`faCheck`/`faXmark`; Enter/Escape work too). Saves via
+    `updateUser(id, { displayName })`; empty/whitespace-only and over-100-char
+    values are 400'd by the backend (`assertValidDisplayName`) and surface as a
+    validation toast. This is **not** gated by the Key User rule below — any
+    SSD may rename any row.
+  - **SSD rows: role-change and delete are Key-User-gated, not DB-only
+    anymore.** Any SSD can still promote a non-SSD row to `SSD` (the Edit
+    modal's role picker always offers all four roles — see `EditUserModal`).
+    What's gated is the reverse: demoting an *existing* SSD or deleting one.
+    `useAuth().user.isKeyUser` (from `/auth/me`, also carried on
+    `/auth/login`/`/auth/refresh`) tells the UI whether the signed-in user is
+    the backend's configured "Key User". For an SSD row, `canManageRole =
+    isKeyUser && row.id !== currentUser.id` — when false, the Edit/Delete
+    buttons are replaced with a disabled **"Key User only"** indicator
+    (`faUserShield`) whose `title` tooltip explains why (not configured /ask
+    the Key User, or "you can't act on your own account"). This is a UI
+    convenience only — the backend (`usersService.updateUser`/`deleteUser`,
+    see backend README "Roles y control de acceso") re-checks independently on
+    every write and is the actual authority.
 
 ### Read-only PM/Buyer/SDE — `usePermissions` write gate
 

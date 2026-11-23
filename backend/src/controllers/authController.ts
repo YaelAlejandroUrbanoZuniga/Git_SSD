@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Deps } from '../types/deps';
 import * as authService from '../services/authService';
 import { UnauthorizedError } from '../domain/errors';
+import { isSsdKeyUser } from '../middleware/auth';
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -45,7 +46,10 @@ export function authController(deps: Deps) {
 
   const me: RequestHandler = (req, res, next) => {
     if (!req.user) return next(new UnauthorizedError());
-    res.json({ user: req.user });
+    // Deliberately NOT `req.user` as-is: it carries `email` (needed internally
+    // to compute isKeyUser), which `/auth/me` has never returned to the client.
+    const { id, username, displayName, role } = req.user;
+    res.json({ user: { id, username, displayName, role, isKeyUser: isSsdKeyUser(deps.env, req.user) } });
   };
 
   return { login, refresh, logout, me };

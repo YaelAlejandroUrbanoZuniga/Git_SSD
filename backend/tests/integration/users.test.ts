@@ -6,16 +6,36 @@ import { MockLdapAuthClient } from '../../src/auth/ldapClient';
 import { signAccessToken, type AuthUser } from '../../src/middleware/auth';
 import { asPrisma, createMockPrisma, type MockPrisma } from '../helpers/mockPrisma';
 
-const env = loadEnv({
+const KEY_USER_EMAIL = 'key.user@nexteer.com';
+
+/** No SSD_KEY_USER_EMAIL configured — nobody can demote/delete an SSD (see env.ts). */
+const envNoKeyUser = loadEnv({
   JWT_SECRET: 'test-secret',
   AUTH_MODE: 'mock',
   AUTH_OPTIONAL: 'false',
 } as NodeJS.ProcessEnv);
 
-const ssd: AuthUser = { id: 'u-ssd', username: 'vianey.perea', displayName: 'Vianey Perea', role: 'SSD' };
-const authHeader = () => `Bearer ${signAccessToken(env, ssd)}`;
+/** SSD_KEY_USER_EMAIL configured to KEY_USER_EMAIL. */
+const envWithKeyUser = loadEnv({
+  JWT_SECRET: 'test-secret',
+  AUTH_MODE: 'mock',
+  AUTH_OPTIONAL: 'false',
+  SSD_KEY_USER_EMAIL: KEY_USER_EMAIL,
+} as NodeJS.ProcessEnv);
 
-function buildApp(mock: MockPrisma) {
+// An ordinary SSD — NOT the configured Key User.
+const ssd: AuthUser = {
+  id: 'u-ssd', username: 'vianey.perea', displayName: 'Vianey Perea', role: 'SSD', email: 'vianey.perea@nexteer.com',
+};
+// The configured Key User (see envWithKeyUser above).
+const keyUser: AuthUser = {
+  id: 'u-key', username: 'key.user', displayName: 'Key User', role: 'SSD', email: KEY_USER_EMAIL,
+};
+
+const authHeader = (env: ReturnType<typeof loadEnv> = envNoKeyUser, actor: AuthUser = ssd) =>
+  `Bearer ${signAccessToken(env, actor)}`;
+
+function buildApp(mock: MockPrisma, env: ReturnType<typeof loadEnv> = envNoKeyUser) {
   return createApp({ prisma: asPrisma(mock), env, ldap: new MockLdapAuthClient() });
 }
 
@@ -84,16 +104,6 @@ describe('/api/users CRUD (SSD only)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('POST rejects "SSD" with a clear message — only the database can grant it (400)', async () => {
-    const res = await request(app)
-      .post('/api/users')
-      .set('Authorization', authHeader())
-      .send({ email: 'someone@nexteer.com', role: 'SSD' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/database/i);
-    expect(mock.user.create).not.toHaveBeenCalled();
-  });
-
   it('POST rejects the retired "Guest" role (400)', async () => {
     const res = await request(app)
       .post('/api/users')
@@ -101,6 +111,22 @@ describe('/api/users CRUD (SSD only)', () => {
       .send({ email: 'someone@nexteer.com', role: 'Guest' });
     expect(res.status).toBe(400);
     expect(mock.user.create).not.toHaveBeenCalled();
+  });
+
+  it('POST lets ANY SSD (not just the Key User) create a user as SSD (201)', async () => {
+    mock.user.findFirst.mockResolvedValue(null);
+    mock.user.create.mockResolvedValue(
+      withRole('u9', 'SSD', { username: 'pending:new.ssd', email: 'new.ssd@nexteer.com' }),
+    );
+    // Built with the Key User feature active, but signed as the non-key `ssd` actor.
+    const res = await request(buildApp(mock, envWithKeyUser))
+      .post('/api/users')
+      .set('Authorization', authHeader(envWithKeyUser, ssd))
+      .send({ email: 'new.ssd@nexteer.com', role: 'SSD' });
+    expect(res.status).toBe(201);
+    expect(res.body.role).toBe('SSD');
+    const createData = mock.user.create.mock.calls[0][0].data as Record<string, unknown>;
+    expect((createData.role as { connect: { name: string } }).connect.name).toBe('SSD');
   });
 
   it('POST normalizes the email (trim + lowercase) before checking for a clash', async () => {
@@ -182,21 +208,20 @@ describe('/api/users CRUD (SSD only)', () => {
     expect(mock.user.create).not.toHaveBeenCalled();
   });
 
-  it('PATCH rejects "SSD" with a clear message — only the database can grant it (400)', async () => {
-    const res = await request(app)
-      .patch('/api/users/u1')
-      .set('Authorization', authHeader())
-      .send({ role: 'SSD' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/database/i);
-    expect(mock.user.update).not.toHaveBeenCalled();
-  });
-
   it('PATCH rejects the retired "Guest" role (400)', async () => {
     const res = await request(app)
       .patch('/api/users/u1')
       .set('Authorization', authHeader())
       .send({ role: 'Guest' });
+    expect(res.status).toBe(400);
+    expect(mock.user.update).not.toHaveBeenCalled();
+  });
+
+  it('PATCH rejects an empty body — role or displayName is required (400)', async () => {
+    const res = await request(app)
+      .patch('/api/users/u1')
+      .set('Authorization', authHeader())
+      .send({});
     expect(res.status).toBe(400);
     expect(mock.user.update).not.toHaveBeenCalled();
   });
@@ -221,27 +246,158 @@ describe('/api/users CRUD (SSD only)', () => {
     expect(res.status).toBe(404);
   });
 
-  it('PATCH refuses to demote the LAST SSD user (400)', async () => {
-    mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
-    mock.user.count.mockResolvedValue(1); // only one SSD left
+  it('PATCH lets ANY SSD promote a non-SSD user to SSD (200)', async () => {
+    mock.user.findUnique.mockResolvedValue(withRole('u1', 'Buyer'));
+    mock.user.update.mockResolvedValue(withRole('u1', 'SSD'));
     const res = await request(app)
       .patch('/api/users/u1')
       .set('Authorization', authHeader())
-      .send({ role: 'Buyer' });
-    expect(res.status).toBe(400);
-    expect(mock.user.update).not.toHaveBeenCalled();
+      .send({ role: 'SSD' });
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe('SSD');
   });
 
-  it('PATCH refuses to reassign ANY SSD user, even with other SSDs present (400) — DB-only', async () => {
-    mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
-    mock.user.count.mockResolvedValue(2); // another SSD remains, yet still blocked
-    const res = await request(app)
-      .patch('/api/users/u1')
-      .set('Authorization', authHeader())
-      .send({ role: 'Buyer' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/database directly/i);
-    expect(mock.user.update).not.toHaveBeenCalled();
+  describe('Key User rules — demoting/deleting an EXISTING SSD', () => {
+    it('PATCH: a non-Key-User SSD gets 403 demoting an SSD', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, ssd))
+        .send({ role: 'Buyer' });
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/key user/i);
+      expect(mock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('DELETE: a non-Key-User SSD gets 403 deleting an SSD', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .delete('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, ssd));
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/key user/i);
+      expect(mock.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('PATCH: the Key User can demote another SSD (200)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      mock.user.update.mockResolvedValue(withRole('u1', 'Buyer'));
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, keyUser))
+        .send({ role: 'Buyer' });
+      expect(res.status).toBe(200);
+      expect(res.body.role).toBe('Buyer');
+    });
+
+    it('DELETE: the Key User can delete another SSD (204)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      mock.user.delete.mockResolvedValue({});
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .delete('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, keyUser));
+      expect(res.status).toBe(204);
+      expect(mock.user.delete).toHaveBeenCalledOnce();
+    });
+
+    it('PATCH: the Key User cannot demote themselves (403)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const self = { ...keyUser, id: 'u1' };
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, self))
+        .send({ role: 'Buyer' });
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/themselves/i);
+      expect(mock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('DELETE: the Key User cannot delete themselves (403)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const self = { ...keyUser, id: 'u1' };
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .delete('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, self));
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/themselves/i);
+      expect(mock.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('PATCH: with SSD_KEY_USER_EMAIL unset, nobody can demote an SSD — even the would-be Key User (403)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const res = await request(buildApp(mock, envNoKeyUser))
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader(envNoKeyUser, keyUser))
+        .send({ role: 'Buyer' });
+      expect(res.status).toBe(403);
+      expect(mock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('DELETE: with SSD_KEY_USER_EMAIL unset, nobody can delete an SSD (403)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
+      const res = await request(buildApp(mock, envNoKeyUser))
+        .delete('/api/users/u1')
+        .set('Authorization', authHeader(envNoKeyUser, keyUser));
+      expect(res.status).toBe(403);
+      expect(mock.user.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Display name edits (PATCH /api/users/:id { displayName })', () => {
+    it('any SSD can rename a non-SSD user (trims the value)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'Buyer', { displayName: 'Old Name' }));
+      mock.user.update.mockResolvedValue(withRole('u1', 'Buyer', { displayName: 'New Name' }));
+      const res = await request(app)
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader())
+        .send({ displayName: '  New Name  ' });
+      expect(res.status).toBe(200);
+      expect(res.body.displayName).toBe('New Name');
+      expect(mock.user.update.mock.calls[0][0].data).toMatchObject({ displayName: 'New Name' });
+    });
+
+    it('a non-Key-User SSD can still rename an SSD row (name edits are not Key-User-gated)', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD', { displayName: 'Old SSD Name' }));
+      mock.user.update.mockResolvedValue(withRole('u1', 'SSD', { displayName: 'Renamed SSD' }));
+      const res = await request(buildApp(mock, envWithKeyUser))
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader(envWithKeyUser, ssd))
+        .send({ displayName: 'Renamed SSD' });
+      expect(res.status).toBe(200);
+      expect(res.body.displayName).toBe('Renamed SSD');
+    });
+
+    it('rejects an empty/whitespace-only name (400)', async () => {
+      const res = await request(app)
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader())
+        .send({ displayName: '   ' });
+      expect(res.status).toBe(400);
+      expect(mock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a name over 100 characters (400)', async () => {
+      const res = await request(app)
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader())
+        .send({ displayName: 'A'.repeat(101) });
+      expect(res.status).toBe(400);
+      expect(mock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts role + displayName together', async () => {
+      mock.user.findUnique.mockResolvedValue(withRole('u1', 'Buyer', { displayName: 'Old Name' }));
+      mock.user.update.mockResolvedValue(withRole('u1', 'SDE', { displayName: 'New Name' }));
+      const res = await request(app)
+        .patch('/api/users/u1')
+        .set('Authorization', authHeader())
+        .send({ role: 'SDE', displayName: 'New Name' });
+      expect(res.status).toBe(200);
+      expect(mock.user.update.mock.calls[0][0].data).toMatchObject({
+        displayName: 'New Name',
+        role: { connect: { name: 'SDE' } },
+      });
+    });
   });
 
   it('DELETE removes a non-SSD user (204)', async () => {
@@ -250,22 +406,5 @@ describe('/api/users CRUD (SSD only)', () => {
     const res = await request(app).delete('/api/users/u1').set('Authorization', authHeader());
     expect(res.status).toBe(204);
     expect(mock.user.delete).toHaveBeenCalledOnce();
-  });
-
-  it('DELETE refuses to remove the LAST SSD user (400)', async () => {
-    mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
-    mock.user.count.mockResolvedValue(1);
-    const res = await request(app).delete('/api/users/u1').set('Authorization', authHeader());
-    expect(res.status).toBe(400);
-    expect(mock.user.delete).not.toHaveBeenCalled();
-  });
-
-  it('DELETE refuses to remove ANY SSD user, even with other SSDs present (400) — DB-only', async () => {
-    mock.user.findUnique.mockResolvedValue(withRole('u1', 'SSD'));
-    mock.user.count.mockResolvedValue(2); // another SSD remains, yet still blocked
-    const res = await request(app).delete('/api/users/u1').set('Authorization', authHeader());
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/cannot be deleted from the application/i);
-    expect(mock.user.delete).not.toHaveBeenCalled();
   });
 });

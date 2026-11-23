@@ -28,7 +28,17 @@ export function createUser(
   return apiPost('/users', input);
 }
 
-export function updateUserRole(id: string, input: { role: AppRole }): Promise<ManagedUser> {
+/**
+ * Partial update — `role` and/or `displayName`, at least one required. `role`
+ * may be `'SSD'` (any SSD may promote); demoting an EXISTING SSD to another
+ * role is 403 unless the caller is the Key User (see `AuthUser.isKeyUser`
+ * and backend README "Roles y control de acceso"). `displayName` is editable
+ * by any SSD on any row regardless of role.
+ */
+export function updateUser(
+  id: string,
+  input: { role?: AppRole; displayName?: string },
+): Promise<ManagedUser> {
   return apiPatch(`/users/${id}`, input);
 }
 

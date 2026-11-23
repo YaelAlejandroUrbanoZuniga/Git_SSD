@@ -37,11 +37,14 @@ export type AppRole = (typeof APP_ROLES)[number];
 export const OPERATIONAL_ROLES: AppRole[] = [...APP_ROLES];
 
 /**
- * Roles that can be granted from the app (User Management / `POST /api/users`).
- * SSD is deliberately excluded — it can only be assigned by editing the
- * database directly (see usersService.createUser/updateUserRole).
+ * Roles that can be granted from the app (User Management / `POST /api/users`,
+ * `PATCH /api/users/:id`) — every `AppRole`, including SSD: any SSD may create
+ * a user as SSD or promote one to SSD. Taking SSD access AWAY (demoting an
+ * existing SSD, or deleting one) is the one thing gated further, to the single
+ * "Key User" configured by `SSD_KEY_USER_EMAIL` — see usersService.updateUser
+ * and deleteUser.
  */
-export const ASSIGNABLE_ROLES: AppRole[] = APP_ROLES.filter(r => r !== 'SSD');
+export const ASSIGNABLE_ROLES: AppRole[] = [...APP_ROLES];
 
 export const SLA_VALUES = ['green', 'yellow', 'red'] as const;
 export type SlaValue = (typeof SLA_VALUES)[number];

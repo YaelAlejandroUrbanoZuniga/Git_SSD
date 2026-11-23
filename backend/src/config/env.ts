@@ -1,3 +1,5 @@
+import { EMAIL_RE } from '../domain/textValidation';
+
 export interface AppEnv {
   /** 'development' | 'production' | 'test' — free-form, defaults to 'development'. */
   nodeEnv: string;
@@ -20,6 +22,15 @@ export interface AppEnv {
    * unauthenticated write endpoint.
    */
   formIntakeSecret: string;
+  /**
+   * The ONE user allowed to demote an existing SSD to another role or delete
+   * an SSD row from the app (see usersService.updateUser/deleteUser). Trimmed
+   * and lowercased so the comparison against a logged-in user's email is
+   * case-insensitive. `null` when the variable is absent or blank — in that
+   * state nobody can demote or delete an SSD from the app (the pre-existing
+   * behavior), only ever from the database directly.
+   */
+  ssdKeyUserEmail: string | null;
 }
 
 /**
@@ -84,6 +95,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     );
   }
 
+  // Trimmed + lowercased up front so every comparison downstream (usersService,
+  // authController) is a plain === against an already-normalized value.
+  const rawKeyUserEmail = (source.SSD_KEY_USER_EMAIL ?? '').trim().toLowerCase();
+  if (rawKeyUserEmail && !EMAIL_RE.test(rawKeyUserEmail)) {
+    throw new Error(
+      `SSD_KEY_USER_EMAIL="${source.SSD_KEY_USER_EMAIL}" is not a valid email address. `
+      + 'Fix it in the environment before starting the server.',
+    );
+  }
+  const ssdKeyUserEmail = rawKeyUserEmail || null;
+
   const nodeEnv = source.NODE_ENV ?? 'development';
   const authOptional = (source.AUTH_OPTIONAL ?? 'true').toLowerCase() !== 'false';
 
@@ -118,6 +140,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     ldapApiUrl,
     ldapApiKey: source.LDAP_API_KEY ?? '',
     formIntakeSecret,
+    ssdKeyUserEmail,
   };
 }
 

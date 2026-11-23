@@ -28,6 +28,16 @@ async function start() {
     // One banner for both insecure-by-default auth settings — including the case
     // where the variable is simply ABSENT and falls into the dangerous default.
     printAuthSafetyWarnings(authSafetyWarnings());
+
+    // Absent SSD_KEY_USER_EMAIL is the SAFE default (nobody can demote/delete an
+    // SSD from the app, same as before this feature existed) — a plain warning
+    // rather than the insecure-auth banner above.
+    if (!env.ssdKeyUserEmail) {
+      console.warn(
+        '[server] SSD_KEY_USER_EMAIL is not set — no SSD user can be demoted or deleted from the app '
+        + '(an SSD can still be granted/promoted by any SSD). Set it to designate the Key User.',
+      );
+    }
   });
 }
 

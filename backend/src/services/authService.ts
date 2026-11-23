@@ -4,7 +4,7 @@ import type { AppEnv } from '../config/env';
 import type { LdapAuthClient } from '../auth/ldapClient';
 import { OPERATIONAL_ROLES, type AppRole } from '../domain/constants';
 import { UnauthorizedError, ValidationError } from '../domain/errors';
-import { signAccessToken, type AuthUser } from '../middleware/auth';
+import { isSsdKeyUser, signAccessToken, type AuthUser } from '../middleware/auth';
 import { logAction } from './auditService';
 
 function hashToken(token: string): string {
@@ -20,6 +20,7 @@ interface LoginResult {
     displayName: string;
     email: string | null;
     role: AppRole;
+    isKeyUser: boolean;
   };
 }
 
@@ -128,6 +129,7 @@ export async function login(
     username: user.username,
     displayName: user.displayName,
     role: user.role.name as AppRole,
+    email: user.email,
   };
 
   const refreshToken = randomBytes(48).toString('hex');
@@ -156,6 +158,7 @@ export async function login(
       displayName: user.displayName,
       email: user.email,
       role: user.role.name as AppRole,
+      isKeyUser: isSsdKeyUser(env, authUser),
     },
   };
 }
@@ -209,6 +212,7 @@ export async function refresh(
     username: stored.user.username,
     displayName: stored.user.displayName,
     role: stored.user.role.name as AppRole,
+    email: stored.user.email,
   };
   return {
     token: signAccessToken(env, authUser),
@@ -219,6 +223,7 @@ export async function refresh(
       displayName: stored.user.displayName,
       email: stored.user.email,
       role: stored.user.role.name as AppRole,
+      isKeyUser: isSsdKeyUser(env, authUser),
     },
   };
 }

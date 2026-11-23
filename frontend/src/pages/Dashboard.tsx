@@ -5,7 +5,9 @@ import {
   faBuilding, faColumns, faDownload, faChevronDown, faChevronUp, faChevronRight, faInbox,
   faFileExcel, faFilePdf, faSpinner,
   faFilter, faChartPie, faGlobe, faCalendarDay, faChartLine, faUsers, faBullseye,
+  faBinoculars, faCirclePause, faClipboardCheck, faFileContract, faHandshake, faCircleCheck, faBan,
 } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, Tooltip,
   type ChartType, type Plugin,
@@ -30,7 +32,7 @@ import {
   REPORT_SECTIONS, describeScope,
   type ChartSectionKey, type ChartSnapshot, type ReportChartImages, type ReportFilter, type ReportPeriod,
   progressPercent,
-  type ReportInvestigateRow, type ReportPotentialRow, type ReportSectionKey, type ReportSupplier, type SectionScope, type VisualsReport,
+  type ReportInvestigateRow, type ReportPotentialRow, type ReportSectionKey, type ReportStage, type ReportSupplier, type SectionScope, type VisualsReport,
 } from '../utils/visualsReport';
 import { exportVisualsExcel, exportVisualsSectionExcel } from '../utils/visualsReportExcel';
 import { exportVisualsPdf, exportVisualsSectionPdf } from '../utils/visualsReportPdf';
@@ -431,6 +433,46 @@ function buildPeriodData(source: DashboardSource, range: DateRange | null, perio
 }
 
 type PeriodData = ReturnType<typeof buildPeriodData>;
+
+/**
+ * Current per-stage counts straight off the raw fetch — a snapshot like the
+ * Strategy cards, never narrowed by the period filter. Backs the KPI row's
+ * seven stage cards and the exports' summary.
+ */
+function buildStageSnapshot(source: DashboardSource): ReportStage[] {
+  return TRACKER_STAGE_CONFIG.map(cfg => ({
+    name: cfg.name,
+    color: cfg.color,
+    count: cfg.name === 'Completed'
+      ? source.completed.length
+      : cfg.name === 'Blacklisted'
+      ? source.blacklisted.length
+      : source.tracker.filter(s => s.stage === cfg.name).length,
+  }));
+}
+
+/** `/tracker/stage/:stageName` for the five active stages; their own list for the two terminal ones. */
+function stageRoute(stageName: string): string {
+  if (stageName === 'Completed') return '/tracker/completed';
+  if (stageName === 'Blacklisted') return '/tracker/blacklisted';
+  return `/tracker/stage/${encodeURIComponent(stageName)}`;
+}
+
+/** `TRACKER_STAGE_CONFIG.icon` (a FontAwesome class name) → the definition the stage KPI row renders. */
+const STAGE_ICON_CLASS: Record<string, IconDefinition> = {
+  'fa-binoculars': faBinoculars,
+  'fa-circle-pause': faCirclePause,
+  'fa-clipboard-check': faClipboardCheck,
+  'fa-file-contract': faFileContract,
+  'fa-handshake': faHandshake,
+  'fa-circle-check': faCircleCheck,
+  'fa-ban': faBan,
+};
+
+/** Each stage's icon, keyed by stage name — read straight out of `TRACKER_STAGE_CONFIG`. */
+const STAGE_ICON_BY_NAME: Record<string, IconDefinition> = Object.fromEntries(
+  TRACKER_STAGE_CONFIG.map(cfg => [cfg.name, STAGE_ICON_CLASS[cfg.icon] ?? faBuilding]),
+);
 
 // ── Per-card filters ─────────────────────────────────────────────────────────
 // Each card owns one `CardFilters` value holding only the keys it offers; ''
@@ -1031,6 +1073,8 @@ export function Dashboard() {
   const { excludedSuppliers, excludedEvents } = periodData;
   const totalSuppliers = periodData.suppliers.length;
   const inTrackerActive = periodData.activeTracker.length;
+  // Snapshot of every current supplier by stage — never period-filtered, like the Strategy cards.
+  const stageSnapshot = buildStageSnapshot(source);
   // Each card's rows plus its `scope` (filters + sentence), which only the
   // exports read; the render uses the rows.
   const { rows: supplierRows, scope: supplierScope } = deriveSupplierRows(periodData);
@@ -1240,7 +1284,7 @@ export function Dashboard() {
       periodLabel,
       range: { ...validRange, display: rangeDisplay },
       generatedAt: new Date(),
-      kpis: { totalSuppliers, activeTracker: inTrackerActive },
+      kpis: { totalSuppliers, activeTracker: inTrackerActive, stageSnapshot },
       excludedNote: excludedSentence,
       stages: stageData,
       commodities: commodityData,
@@ -1407,9 +1451,25 @@ export function Dashboard() {
       </div>
 
       {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 24 }}>
-        <KpiCard icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers} sub="onboarded in the period" />
-        <KpiCard icon={faColumns} color={ACCENT_COLORS.purple} label="Active Tracker" value={inTrackerActive} sub="in active process" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 16 }}>
+        <KpiCard icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers} sub="all statuses · onboarded in period" />
+        <KpiCard icon={faColumns} color={ACCENT_COLORS.purple} label="In Process" value={inTrackerActive} sub="active, excludes Completed and Blacklisted" />
+      </div>
+
+      <p style={{ fontSize: 12, fontWeight: 600, color: BRAND_COLORS.sidebar, margin: '0 0 8px' }}>
+        Current suppliers by stage (not affected by the period filter)
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 24 }}>
+        {stageSnapshot.map(stage => (
+          <KpiCard
+            key={stage.name}
+            icon={STAGE_ICON_BY_NAME[stage.name] ?? faBuilding}
+            color={stage.color}
+            label={stage.name}
+            value={stage.count}
+            onClick={() => navigate(stageRoute(stage.name))}
+          />
+        ))}
       </div>
 
       {/* Section 2 - Tracker & Commodity */}

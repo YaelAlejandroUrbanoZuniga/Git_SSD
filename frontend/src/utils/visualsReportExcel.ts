@@ -180,8 +180,9 @@ function addSummarySheet(wb: Workbook, report: VisualsReport) {
   headerRow.height = 22;
   headerRow.eachCell(styleHeaderCell);
   const kpis: [string, number, string][] = [
-    ['Total Suppliers', report.kpis.totalSuppliers, 'onboarded in the period'],
-    ['Active Tracker', report.kpis.activeTracker, 'in active process'],
+    ['Total Suppliers', report.kpis.totalSuppliers, 'all statuses · onboarded in period'],
+    ['In Process', report.kpis.activeTracker, 'active, excludes Completed and Blacklisted'],
+    ...report.kpis.stageSnapshot.map(s => [s.name, s.count, 'current snapshot · not period-filtered'] as [string, number, string]),
   ];
   kpis.forEach(([label, value, scope], i) => {
     const row = ws.getRow(kpiTop + 1 + i);

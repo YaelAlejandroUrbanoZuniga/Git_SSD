@@ -1879,7 +1879,9 @@ object and picks one `ReportSectionKey` out of it, so it can never disagree with
 full report. Neither
 writer recomputes a figure, so every file matches the screen. That includes each
 card's own filters (see "Per-card filters"): a filtered card exports its filtered
-data. The KPIs and the Suppliers sheet are Period-only, as on screen. The commodity and
+data. Total Suppliers, In Process and the Suppliers sheet are Period-only, as on
+screen; `kpis.stageSnapshot` — the seven per-stage counts — is a current snapshot and
+ignores the Period, also as on screen (see "KPI row on Visuals"). The commodity and
 country "% of total" columns use each section's own total, which equals Total Suppliers
 unless that card is filtered.
 
@@ -1921,7 +1923,8 @@ title can't drift between the screen and the files.
 (`xlsx`, used for the prospect import) cannot style cells.
 
 - *Summary* sheet: title, generated stamp, period label, From/To (real dates), the
-  undated-records note when shown on screen, and the two KPIs.
+  undated-records note when shown on screen, the two period KPIs (Total Suppliers, In
+  Process) and the seven current per-stage counts (see "KPI row on Visuals" below).
 - One sheet per dataset: *Suppliers by Stage*, *Distribution by Commodity* and
   *Geographic Distribution* (both with % of total),
   *Strategy High Potential* (Commodity, Need 2026, Need 2027, High potential
@@ -1960,7 +1963,8 @@ is A4 landscape in points. The brand header band (with period), the footer
 (generated stamp, "Page X of Y") and the page numbers are drawn in a last pass, once
 the page count is known.
 
-- Page 1 has the KPI cards and Suppliers by Stage (chart next to its table). Each
+- Page 1 has the two period KPI cards, a small table of the seven current per-stage
+  counts (see "KPI row on Visuals"), and Suppliers by Stage (chart next to its table). Each
   later section starts on a new page: Commodity, Geography, **Strategy - High
   Potential Suppliers (Preliminary)**, then **Strategy - Suppliers Investigate to
   L4** (each: colour-band legend, chart, then a table with the same columns as its
@@ -2031,9 +2035,11 @@ Data flow:
    incomplete or inverted custom range resolves to `null`, shows a red hint, and yields
    empty data rather than the previous period's numbers.
 3. `buildPeriodData(source, range)` filters **first** — suppliers (tracker,
-   blacklisted and completed alike) by `onboardingDate`, events by `dateStart`. Both
-   KPIs, the undated note and the report's Suppliers list read this in-period data
-   directly.
+   blacklisted and completed alike) by `onboardingDate`, events by `dateStart`. The
+   Total Suppliers / In Process KPIs, the undated note and the report's Suppliers
+   list read this in-period data directly. The seven per-stage KPI cards below them
+   do not: `buildStageSnapshot(source)` reads the raw, unfiltered `source` instead —
+   see "KPI row on Visuals" below.
 4. Each card then has its own `derive*` function (`deriveStageData`,
    `deriveCommodityData`, `deriveCountryData`, `deriveEventStatusData`,
    `deriveConversionData`, `deriveBuyerStageGroups`) that takes the in-period data
@@ -2078,6 +2084,35 @@ Data flow:
    `setSearchParams(..., { replace: true })`, so the browser's own Back button can't
    bounce between the drilldown and the table.
 
+### KPI row on Visuals
+
+Two rows sit above the charts. The top row is the Period-scoped pair: **Total
+Suppliers** (every supplier onboarded in the period, any status — sub "all statuses ·
+onboarded in period") and **In Process** (`periodData.activeTracker.length`: ACTIVE
+suppliers, Scouting Event through Intelex Handoff, excluding Completed and
+Blacklisted — sub "active, excludes Completed and Blacklisted"). `activeTracker` is
+already the right set without extra filtering, because `source.tracker`
+(`getTrackerSuppliers`) only ever holds suppliers in those five working stages;
+Completed and Blacklisted suppliers live in their own `source.completed` /
+`source.blacklisted` arrays and never reach it.
+
+The second row has one `KpiCard` per `TRACKER_STAGE_CONFIG` entry (Scouting Event,
+Parking Lot, Preliminary Evaluation, Supplier Evaluation, Intelex Handoff, Completed,
+Blacklisted), labelled "Current suppliers by stage (not affected by the period
+filter)". `buildStageSnapshot(source)` (`pages/Dashboard.tsx`) counts each stage
+straight off the raw, unfiltered fetch — a current snapshot, the same convention the
+two Strategy cards use (see point 5 above) — so changing the Period never changes this
+row, and the seven counts always add up to every current supplier
+(`source.tracker.length + source.blacklisted.length + source.completed.length`). Each
+card reuses that stage's `color`/`icon` from `TRACKER_STAGE_CONFIG` (`STAGE_ICON_BY_NAME`
+maps its FontAwesome class to the icon definition, the same pattern `pages/Inicio.tsx`'s
+`stageStyle` uses) and navigates on click (`stageRoute`): the five working stages to
+`/tracker/stage/:stageName` (`encodeURIComponent`-escaped), Completed to
+`/tracker/completed`, Blacklisted to `/tracker/blacklisted`. The grid
+(`repeat(auto-fit, minmax(180px, 1fr))`) wraps the seven cards without a horizontal
+scroll at any width. The export's `kpis.stageSnapshot` carries the same seven numbers
+onto the Summary sheet and the PDF cover (see "Report export on Visuals").
+
 ### Per-card filters
 
 Every chart/table card has its own filter trigger in its header row: a `FilterPanel`
@@ -2102,8 +2137,9 @@ export on Visuals").
 | Strategy - Suppliers Investigate to L4 | none (and the Period does not apply) |
 | Summary by Buyer | Commodity |
 
-The KPI cards (Total Suppliers, Active Tracker) have no card filter: they describe the
-whole system for the period.
+The top KPI cards (Total Suppliers, In Process) have no card filter: they describe the
+whole system for the period. The seven per-stage KPI cards below them have no filter
+either, and are not affected by the Period control at all — see "KPI row on Visuals".
 
 ### Geographic Distribution's stage restriction
 

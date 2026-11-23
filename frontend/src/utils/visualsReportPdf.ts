@@ -334,8 +334,8 @@ function drawCover(w: PdfWriter, report: VisualsReport) {
 
   // KPI cards — same accents as the on-screen KpiCards.
   const kpis = [
-    { label: 'Total Suppliers', value: report.kpis.totalSuppliers, sub: 'onboarded in the period', color: '#02B3E1' },
-    { label: 'Active Tracker', value: report.kpis.activeTracker, sub: 'in active process', color: ACCENT_COLORS.purple },
+    { label: 'Total Suppliers', value: report.kpis.totalSuppliers, sub: 'all statuses · onboarded in period', color: '#02B3E1' },
+    { label: 'In Process', value: report.kpis.activeTracker, sub: 'active, excludes Completed and Blacklisted', color: ACCENT_COLORS.purple },
   ];
   const gap = 16;
   const cardW = (w.contentW - gap) / 2;
@@ -353,6 +353,18 @@ function drawCover(w: PdfWriter, report: VisualsReport) {
     w.text(kpi.sub, x + 16 + w.doc.getTextWidth(num(kpi.value)) + 10, w.y + 42, { size: 8, color: MUTED });
   });
   w.y += cardH + 22;
+
+  // Current per-stage snapshot — never period-filtered, like the Strategy cards.
+  const snapshotTotal = report.kpis.stageSnapshot.reduce((a, s) => a + s.count, 0);
+  w.text('Current suppliers by stage (not affected by the period filter)', MARGIN, w.y + 8, { size: 9, bold: true, color: NEUTRAL_COLORS.textDark });
+  w.y += 18;
+  w.table({
+    head: ['Stage', 'Suppliers', '% of total'],
+    body: report.kpis.stageSnapshot.map(s => [s.name, num(s.count), pct(s.count, snapshotTotal)]),
+    foot: ['Total', num(snapshotTotal), '100%'],
+    swatches: report.kpis.stageSnapshot.map(s => s.color),
+    width: 420,
+  });
 }
 
 /**

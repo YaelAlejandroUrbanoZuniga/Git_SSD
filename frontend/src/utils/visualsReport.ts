@@ -126,7 +126,13 @@ export interface VisualsReport {
   /** Inclusive range as 'YYYY-MM-DD' keys, plus its on-screen rendering. */
   range: { from: string; to: string; display: string };
   generatedAt: Date;
-  kpis: { totalSuppliers: number; activeTracker: number };
+  kpis: {
+    totalSuppliers: number;
+    /** ACTIVE suppliers (Scouting Event – Intelex Handoff), period-filtered. Renamed "In Process" on screen. */
+    activeTracker: number;
+    /** Current per-stage counts — a snapshot like the Strategy cards, not affected by the period filter. */
+    stageSnapshot: ReportStage[];
+  };
   /** The on-screen "N suppliers … without a valid date are not counted" sentence, or null when hidden. */
   excludedNote: string | null;
   stages: ReportStage[];

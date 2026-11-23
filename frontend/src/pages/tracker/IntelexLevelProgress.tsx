@@ -23,7 +23,8 @@ const DONE_COLOR = '#6ABF4B';
  * an informational notice explains that the supplier is already usable by a
  * buyer and shows under Completed › Ready for use – monitoring, adds the
  * Strategy KPI date once L3 is also real, and notes the final close still
- * needs the L4 Real date. Purely informative — the tabs below stay editable.
+ * needs every Intelex tab complete (Record/Timeline/Efficiency, which
+ * includes the L4 Real date). Purely informative — the tabs below stay editable.
  */
 export function IntelexLevelProgress({ supplier, style }: { supplier: SupplierListItem; style?: React.CSSProperties }) {
   const level = supplier.intelex_currentLevel;
@@ -66,7 +67,8 @@ export function IntelexLevelProgress({ supplier, style }: { supplier: SupplierLi
               <> The Strategy KPI was achieved on <strong>{supplier.intelex_l3Real}</strong> ({STRATEGY_ACHIEVED_LEVEL} Real date).</>
             )}
             {' '}This supplier already appears under <strong>Completed › Ready for use – monitoring</strong> and remains editable.
-            The final move to Completed requires the <strong>{INTELEX_FINAL_LEVEL} Real date</strong>.
+            The final move to Completed requires the Record, Timeline and Efficiency tabs all complete
+            (which includes the <strong>{INTELEX_FINAL_LEVEL} Real date</strong>).
           </p>
         </div>
       )}

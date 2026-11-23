@@ -76,7 +76,7 @@ export interface ReportInvestigateRow {
   need2027: number | null;
   /** Suppliers in Intelex Handoff or Completed (`isInIntelexPipeline`) — context only, drives nothing. */
   inIntelex: number;
-  /** The `isAchievedSupplier` subset of `inIntelex` (Completed, or L3 real captured). Drives the bar. */
+  /** The `isAchievedSupplier` subset of `inIntelex` (Completed, or sequence-aware level at/past L3). Drives the bar. */
   achieved: number;
   /** Suppliers still missing for the 2026 need (`need − achieved`); null once met, and for `pending`. */
   remaining: number | null;
@@ -163,7 +163,8 @@ const STRATEGY_POTENTIAL_NOTE = 'Progress = suppliers currently in Preliminary E
 
 /** The exports' caveat for the Investigate-to-L4 card — reused verbatim as its on-screen `InfoHint`. */
 const STRATEGY_INVESTIGATE_NOTE = 'Progress = suppliers that achieved the KPI level for the commodity — Completed, or '
-  + 'Intelex Handoff with its L3 real date captured — ÷ its 2026 need: under 70% red, 70–99% amber, 100% or more '
+  + 'Intelex Handoff whose sub-level has reached L3 in sequence (Investigate through L3 all captured, not just an L3 '
+  + 'date on its own) — ÷ its 2026 need: under 70% red, 70–99% amber, 100% or more '
   + 'green (the bar stops at 100%; any surplus is shown as "+N over"). "In Intelex" is every supplier in Intelex '
   + 'Handoff or Completed, shown as context only — it never drives the bar. Remaining = need − achieved. Only '
   + 'commodities with a 2026 need are listed. This card is a current snapshot and ignores the Period filter. '

@@ -449,7 +449,7 @@ export function StrategyPage() {
     }));
     const total = suppliersInCommodity.length;
     const reserved = suppliersInCommodity.filter(s => s.stage === 'Parking Lot').length;
-    const achieved = suppliersInCommodity.filter(s => isAchievedSupplier(s.stage, s.intelex_l3Real)).length;
+    const achieved = suppliersInCommodity.filter(s => isAchievedSupplier(s.stage, s.intelex_currentLevel)).length;
     const inProgress = total - reserved - achieved;
     const need = strategyNeed2026(entry);
     return {

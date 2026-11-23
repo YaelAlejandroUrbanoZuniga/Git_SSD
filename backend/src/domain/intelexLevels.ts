@@ -213,3 +213,37 @@ export function deriveIntelexTabFlags(
   const timeline = isIntelexTimelineComplete(data);
   return { record: isIntelexRecordComplete(data), timeline, efficiency: timeline };
 }
+
+/** Record + every Expected/Real column — what the Completed-close gate needs, for a Prisma `select`. */
+export const INTELEX_TAB_COMPLETION_SELECT = {
+  recordCreationDate: true,
+  investigateRecordNumber: true,
+  ...INTELEX_REAL_SELECT,
+  ...Object.fromEntries(INTELEX_LEVEL_SEQUENCE.map(l => [l.expectedKey, true])) as Record<IntelexExpectedKey, true>,
+} as const;
+
+/**
+ * Exactly what keeps `deriveIntelexTabFlags` from being all-true, as
+ * human-readable reasons: Record (when either required field is missing)
+ * and/or each Timeline level still missing its Expected and/or Real date.
+ * Empty once every tab checkmark holds — THE gate
+ * `trackerService.moveSupplierToStage` uses to close Intelex Handoff into
+ * 'Completed' (this already implies the L4 Expected and Real dates, since
+ * Timeline covers every level in the sequence — one rule, one message
+ * source, no separate L4-only check).
+ */
+export function describeIncompleteIntelexTabs(data: IntelexTabData | null | undefined): string[] {
+  const reasons: string[] = [];
+  if (!isIntelexRecordComplete(data)) {
+    reasons.push('Record (creation date and/or Investigate record number missing)');
+  }
+  for (const l of INTELEX_LEVEL_SEQUENCE) {
+    const missingParts: string[] = [];
+    if (realDay(data?.[l.expectedKey]) === null) missingParts.push('Expected');
+    if (realDay(data?.[l.realKey]) === null) missingParts.push('Real');
+    if (missingParts.length > 0) {
+      reasons.push(`${l.label} (${missingParts.join(' and ')} date missing)`);
+    }
+  }
+  return reasons;
+}

@@ -2489,11 +2489,11 @@ export function SupplierDetailBody({ supplier: initialSupplier, origin = 'tracke
   const allParkingComplete = parkingTabs.overview && parkingTabs.contact && parkingTabs.details;
   const allPreliminaryComplete = prelimTabs.overview && prelimTabs.capabilities;
   const allSupplierEvalComplete = seTabs.competitiveness && seTabs.fundamentals && seTabs.visit;
+  // All three tab checkmarks already imply the L4 Expected and Real dates
+  // (Timeline covers every level in the sequence) — one rule, matching the
+  // backend's gate in trackerService.moveSupplierToStage, so there is no
+  // separate L4-only check here.
   const allIntelexComplete = intelexTabs.record && intelexTabs.timeline && intelexTabs.efficiency;
-  // The final close to Completed also needs the L4 Real date (the backend
-  // enforces the same rule): from L3 on the KPI is met and the supplier is only
-  // monitored, still editable, until L4 is captured.
-  const hasFinalLevelReal = !!supplier.intelex_l4Real?.trim();
   // Names exactly which tab(s) are missing — Efficiency is derived from
   // Timeline, so the two are usually tied, but Record is independent and can
   // be the only one still open.
@@ -2502,12 +2502,11 @@ export function SupplierDetailBody({ supplier: initialSupplier, origin = 'tracke
     !intelexTabs.timeline && 'Timeline',
     !intelexTabs.efficiency && 'Efficiency',
   ].filter(Boolean) as string[];
-  const intelexMissing = [
-    incompleteIntelexTabs.length > 0 && `complete ${incompleteIntelexTabs.join(', ')}`,
-    !hasFinalLevelReal && `capture the ${INTELEX_FINAL_LEVEL} Real date in Timeline`,
-  ].filter(Boolean);
-  const intelexMoveTitle = intelexMissing.length > 0
-    ? `To move this supplier to Completed, ${intelexMissing.join(' and ')}.`
+  // Mirrors the backend's BusinessRuleError wording (trackerService.moveSupplierToStage)
+  // so the disabled-button tooltip never contradicts the 409 the API would return.
+  const intelexMoveTitle = incompleteIntelexTabs.length > 0
+    ? `Cannot move to Completed — Intelex Handoff is incomplete: ${incompleteIntelexTabs.join(', ')}. `
+      + `Complete these in the Intelex Record/Timeline tabs to close the handoff.`
     : undefined;
 
   // A "Move to" button needs two things: the stage's tabs complete, and no other
@@ -2518,7 +2517,7 @@ export function SupplierDetailBody({ supplier: initialSupplier, origin = 'tracke
   const canAdvanceParking = allParkingComplete && !actionInFlight;
   const canAdvancePreliminary = allPreliminaryComplete && !actionInFlight;
   const canAdvanceSupplierEval = allSupplierEvalComplete && !actionInFlight;
-  const canAdvanceIntelex = allIntelexComplete && hasFinalLevelReal && !actionInFlight;
+  const canAdvanceIntelex = allIntelexComplete && !actionInFlight;
 
   const deleteDisabled = tabsCompleted.attendees || actionInFlight;
   const parkingStatus = supplier.parkingSubStatus;

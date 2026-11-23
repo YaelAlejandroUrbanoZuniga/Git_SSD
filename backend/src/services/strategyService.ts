@@ -211,7 +211,7 @@ export async function getStrategyOverview(prisma: PrismaClient) {
 
     const reserved = inCommodity.filter(s => s.stage.name === 'Parking Lot').length;
     const achieved = inCommodity.filter(
-      s => isAchievedSupplier(s.stage.name, s.intelexData?.l3Real),
+      s => isAchievedSupplier(s.stage.name, s.intelexData?.currentLevel),
     ).length;
     const total = inCommodity.length;
     const inProgress = total - reserved - achieved;

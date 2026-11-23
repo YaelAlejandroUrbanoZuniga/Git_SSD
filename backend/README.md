@@ -318,13 +318,17 @@ demo data, where blacklisted suppliers keep their last stage).
   auto-blacklists** and therefore requires a reason *before* any write.
 - **`Completed` is terminal** — no standard-API move out of it, and it can only be
   entered from `Intelex Handoff`. No administrative override was implemented (see TODOs).
-- **The final close needs L4.** A buyer can already use the supplier from **L2** on, but
-  `moveSupplierToStage` refuses `Intelex Handoff → Completed` with a `BusinessRuleError`
-  (409) until the supplier's **L4 Real date** is captured. From L2 on the supplier stays
-  ACTIVE in Intelex Handoff (editable, monitored for about a year) and is only *listed*
-  under Completed › "Ready for use – monitoring" (see §2.2b). The Strategy KPI (§2.2b,
-  `STRATEGY_ACHIEVED_LEVEL`, L3) is a separate criterion and does not gate this listing.
-  Suppliers already in Completed are never revalidated.
+- **The final close needs every Intelex tab complete.** A buyer can already use the
+  supplier from **L2** on, but `moveSupplierToStage` refuses `Intelex Handoff → Completed`
+  with a `BusinessRuleError` (409) until `deriveIntelexTabFlags` (§2.2d) returns
+  Record/Timeline/Efficiency all `true` — the same rule the UI's tab checkmarks use, so a
+  direct API call can't close a supplier the UI would have blocked. This already implies
+  the L4 Expected and Real dates (Timeline covers every level in the sequence — one rule,
+  one message source, naming exactly which tab(s)/level(s) are still open). From L2 on the
+  supplier stays ACTIVE in Intelex Handoff (editable, monitored for about a year) and is
+  only *listed* under Completed › "Ready for use – monitoring" (see §2.2b). The Strategy
+  KPI (§2.2b, `STRATEGY_ACHIEVED_LEVEL`, L3) is a separate criterion and does not gate this
+  listing. Suppliers already in Completed are never revalidated.
 - **Notes are stage-tagged** at creation and **only the original author can edit/delete**
   (enforced in `notesService`, matching the frontend's author-name convention).
 - **Commodity is a controlled catalog** (FK to `Commodity`), rejected on create/update
@@ -683,12 +687,16 @@ date. One criterion, two predicates — the report and the badge can't drift apa
 L2–L4): from L2 on, a buyer can already use the supplier. This is deliberately
 independent of `STRATEGY_ACHIEVED_LEVEL` (`domain/strategyRules.ts`, L3) — that constant
 drives only the Strategy KPI criterion (`isAchievedSupplier`, consumed by
-`strategyService.getStrategyOverview`) and no phase/monitoring logic reads it.
+`strategyService.getStrategyOverview`). `isAchievedSupplier` reads `intelexLevelIndex` off
+the supplier's live `currentLevel` (sequence-aware: it stops at the first gap, so an L3
+Real date captured without the earlier levels' — e.g. imported Excel data — does not
+count), never a raw Real column; no phase/monitoring logic reads `STRATEGY_ACHIEVED_LEVEL`.
 `intelexPhaseOf(level)` / `isIntelexMonitoringLevel(level)` read a
 level (anything outside the sequence — `'Completed'`, legacy values — has no phase),
 `intelexLevelsOfPhase(phase)` lists a phase's levels for a Prisma `in`, and
-`INTELEX_FINAL_LEVEL` (L4) + `hasIntelexReal(data, realKey)` back the final-close rule in
-`trackerService`. `GET /api/tracker/suppliers?stage=Intelex%20Handoff&phase=monitoring`
+`INTELEX_FINAL_LEVEL` (L4) names the level whose Real date closes the handoff (the final-close
+rule itself lives in §2.2d, since it gates on every tab, not just L4).
+`GET /api/tracker/suppliers?stage=Intelex%20Handoff&phase=monitoring`
 filters by the live `currentLevel` with it — that is the "Ready for use – monitoring"
 section of the Completed screen. A phase is a **view, never a stage**: those suppliers
 keep counting as Intelex Handoff in Home, Visuals, Reports and snapshots. The frontend
@@ -760,8 +768,13 @@ alongside its `realKey`:
   own, so the two checkmarks can never disagree.
 - `deriveIntelexTabFlags(data)` — the three above, together, so every caller
   reads the same rule.
+- `describeIncompleteIntelexTabs(data)` — the same rule as a list of
+  human-readable reasons (which Record field(s), which level(s) still miss an
+  Expected and/or Real date), empty once `deriveIntelexTabFlags` is all `true`.
+  `INTELEX_TAB_COMPLETION_SELECT` is the matching Prisma `select` (Record
+  fields + every Expected/Real column).
 
-**Two callers, same answer, every time:**
+**Three callers, same answer, every time:**
 
 - `supplierMapper.toSupplierDTO` calls `deriveIntelexTabFlags(ix)` on every
   `GET` — it **never** reads the stored `TabRecord`/`TabTimeline`/`TabEfficiency`
@@ -775,6 +788,12 @@ alongside its `realKey`:
   the mapper too. The `intelexTabsCompleted` patch key is still **accepted**
   (so an older client payload doesn't 400) but **never written** — whatever the
   client sends for it has no effect.
+- `trackerService.moveSupplierToStage` calls `describeIncompleteIntelexTabs(intelexData)`
+  to gate `Intelex Handoff → Completed` (§2.1, "The final close needs every Intelex tab
+  complete"): any non-empty result throws a `BusinessRuleError` (409) naming exactly
+  what's missing, so a direct API call can't close a supplier the UI's "Move to Completed"
+  button would have kept disabled (same rule — see the frontend's mirrored tooltip in
+  `TrackerSupplierDetail.tsx`).
 
 The DB columns are unchanged (no schema change) — they just stopped being a
 second, drift-prone source of truth. Covered by
@@ -1541,8 +1560,10 @@ site cannot forget to classify itself.
    `stageIndex(newStage)` against the supplier's current stage and rejects the
    move with a `BusinessRuleError` if the target is earlier in the tracker.
    Only forward movement among the 5 working stages is allowed; `Completed` is
-   reachable **only** from Intelex Handoff, and only once the L4 Real date is
-   captured. Blacklisted/Completed suppliers can never move (terminal states).
+   reachable **only** from Intelex Handoff, and only once every Intelex tab —
+   Record, Timeline, Efficiency (`deriveIntelexTabFlags`) — is complete, which
+   already implies the L4 Expected and Real dates. Blacklisted/Completed
+   suppliers can never move (terminal states).
 5. **No admin override for Completed** — explicitly not implemented, per instructions.
    If needed, it should be a separate role-guarded endpoint with an audit entry.
 6. **Note ownership by author display name** — mirrors the frontend

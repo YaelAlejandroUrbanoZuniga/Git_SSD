@@ -1,4 +1,5 @@
-import type { StrategyEntry } from '../types';
+import type { IntelexLevel, StrategyEntry } from '../types';
+import { INTELEX_HANDOFF_LEVELS } from '../constants/intelex-levels';
 import { BRAND_COLORS } from '../constants/designTokens';
 
 // Shared by StrategyPage (the per-commodity table and its drilldown) and
@@ -24,13 +25,20 @@ export function strategyNeed2027(entry: StrategyEntry | undefined): number | nul
  */
 export const STRATEGY_ACHIEVED_LEVEL = 'L3';
 
+const STRATEGY_ACHIEVED_INDEX = INTELEX_HANDOFF_LEVELS.indexOf(STRATEGY_ACHIEVED_LEVEL);
+
 /**
- * A supplier counts as "achieved" once it has reached Completed, or Intelex
- * Handoff with a real `STRATEGY_ACHIEVED_LEVEL` (L3) date recorded — Intelex
- * Handoff alone isn't enough, and neither is an earlier level's Real date.
+ * A supplier counts as "achieved" once it has reached Completed, or its
+ * Intelex Handoff sub-level (`intelex_currentLevel` — the sequence-aware
+ * level, server-derived, `constants/intelex-levels.ts`) is at or past
+ * `STRATEGY_ACHIEVED_LEVEL` (L3). `currentLevel` already stops at the first
+ * gap in the Real-date sequence, so an L3 Real date captured without the
+ * earlier levels' (e.g. imported Excel data) does not count — Intelex Handoff
+ * alone isn't enough either. Mirrors the backend's `domain/strategyRules.ts`.
  */
-export function isAchievedSupplier(stage: string, intelexL3Real: string | null): boolean {
-  return stage === 'Completed' || (stage === 'Intelex Handoff' && intelexL3Real !== null);
+export function isAchievedSupplier(stage: string, currentLevel: IntelexLevel): boolean {
+  if (stage === 'Completed') return true;
+  return stage === 'Intelex Handoff' && INTELEX_HANDOFF_LEVELS.indexOf(currentLevel) >= STRATEGY_ACHIEVED_INDEX;
 }
 
 /**

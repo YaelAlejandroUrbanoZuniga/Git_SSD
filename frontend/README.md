@@ -581,12 +581,15 @@ holds the level order (`INTELEX_LEVELS`, `INTELEX_HANDOFF_LEVELS` without `Compl
 `isIntelexMonitoringLevel`, `intelexLevelsOfPhase`, `INTELEX_PHASE_LABELS`), anchored on
 `MONITORING_START_LEVEL` (L2) and mirroring the backend's `domain/intelexLevels.ts`. This
 is independent of `STRATEGY_ACHIEVED_LEVEL` from `utils/strategy-helpers.ts` (L3), which
-drives only the Strategy KPI criterion (Dashboard cards, `StrategyPage`) — no
+drives only the Strategy KPI criterion (Dashboard cards, `StrategyPage`) by reading the
+sequence-aware `intelex_currentLevel` — never a raw Real date on its own — so no
 phase/monitoring logic reads it. The detail's **Move to** button for Intelex Handoff is
 disabled until Record/Timeline/Efficiency are **complete** (derived from the saved data,
-not from clicking Save — see "Intelex tab checkmarks" below) **and** `intelex_l4Real` is
-set; its tooltip names exactly which of the three tabs is still open. The backend
-enforces the same L4 rule (409).
+not from clicking Save — see "Intelex tab checkmarks" below), which already implies the
+L4 Expected and Real dates; its tooltip names exactly which of the three tabs is still
+open and is worded to match the backend's `BusinessRuleError` message. The backend
+enforces the same rule (409) via `describeIncompleteIntelexTabs` — a direct API call
+can't close a supplier the UI would have kept disabled.
 
 ### Intelex tab checkmarks — "Save progress" vs. "Save & continue"
 
@@ -1778,9 +1781,12 @@ Translation notes for anyone editing these charts:
     potential, before a supplier ever reaches Intelex.
   - **Card 2** (`deriveInvestigateProgressData`, rows typed `ReportInvestigateRow`)
     measures `achieved`: the `isAchievedSupplier` subset of suppliers in **Intelex
-    Handoff or Completed** — Completed outright, or Intelex Handoff with its **L3**
-    real date captured (`STRATEGY_ACHIEVED_LEVEL`, the single point to change if the
-    KPI level moves). `inIntelex` — every supplier in Intelex Handoff or Completed
+    Handoff or Completed** — Completed outright, or Intelex Handoff whose
+    sequence-aware `intelex_currentLevel` has reached **L3** or later
+    (`STRATEGY_ACHIEVED_LEVEL`, the single point to change if the KPI level moves).
+    `currentLevel` stops at the first gap in the Real-date sequence, so an L3 Real
+    date captured without the earlier levels' (e.g. imported Excel data) does not
+    count. `inIntelex` — every supplier in Intelex Handoff or Completed
     (`isInIntelexPipeline`), whether or not it has reached L3 — is carried alongside as
     context: shown in the tooltip and appended to the on-canvas readout (`N in
     Intelex`), but it never drives the bar, band or Remaining.
@@ -2048,7 +2054,8 @@ title can't drift between the screen and the files.
   drives the bar/%/Remaining),
   *Strategy Investigate L4* (Commodity, Need 2026, Need 2027, In Intelex, Achieved L3,
   % of 2026 need, Remaining, Status — "Achieved L3" is `isAchievedSupplier`
-  (Completed, or Intelex Handoff with its L3 real date) and drives the bar/%/Remaining;
+  (Completed, or Intelex Handoff whose sequence-aware level has reached L3) and
+  drives the bar/%/Remaining;
   "In Intelex" is the wider `isInIntelexPipeline` count, context only. Cells that
   don't apply on either sheet, such as Remaining once a need is met, are blank),
   *Events by Status*,

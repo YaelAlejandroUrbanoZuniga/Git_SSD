@@ -640,7 +640,7 @@ function derivePotentialProgressData(source: DashboardSource, entries: StrategyE
  * Card 2 — "Strategy - Suppliers Investigate to L4": one row per commodity
  * with a 2026 need, plus the "TBD -- Pending GSM" bucket. `inIntelex`
  * (`isInIntelexPipeline`: Intelex Handoff + Completed) is context only;
- * `achieved` (`isAchievedSupplier`, its L3/Completed subset) drives the bar,
+ * `achieved` (`isAchievedSupplier`, its sequence-aware L3/Completed subset) drives the bar,
  * band and Remaining. Same source and ordering convention as Card 1, by
  * remaining gap (need − achieved) descending.
  */
@@ -650,7 +650,7 @@ function deriveInvestigateProgressData(source: DashboardSource, entries: Strateg
   [...source.tracker, ...source.completed].forEach(s => {
     if (!isInIntelexPipeline(s.stage)) return;
     inIntelexByCommodity[s.commodity] = (inIntelexByCommodity[s.commodity] || 0) + 1;
-    if (isAchievedSupplier(s.stage, s.intelex_l3Real)) {
+    if (isAchievedSupplier(s.stage, s.intelex_currentLevel)) {
       achievedByCommodity[s.commodity] = (achievedByCommodity[s.commodity] || 0) + 1;
     }
   });

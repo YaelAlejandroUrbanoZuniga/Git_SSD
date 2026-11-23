@@ -17,6 +17,19 @@ const actor: AuthUser = { id: 'u1', username: 'ana.garcia', displayName: 'Ana Ga
 // A valid stage-change note (passes assertMeaningfulText: ≥10 chars, not junk).
 const NOTE = 'Advancing after completing the required checklist';
 
+// A fully-complete Intelex Handoff: Record + every level's Expected/Real — the
+// only shape that now passes the Completed-close gate (deriveIntelexTabFlags
+// all true, domain/intelexLevels.ts).
+const COMPLETE_INTELEX_DATA = {
+  recordCreationDate: '2026-01-01', investigateRecordNumber: 'REC-123',
+  investigateExpected: '2026-01-01', investigateReal: '2026-01-02',
+  l0Expected: '2026-01-10', l0Real: '2026-01-12',
+  l1Expected: '2026-02-01', l1Real: '2026-02-03',
+  l2Expected: '2026-03-01', l2Real: '2026-03-03',
+  l3Expected: '2026-04-01', l3Real: '2026-04-03',
+  l4Expected: '2026-05-01', l4Real: '2026-05-03',
+};
+
 describe('stage transition rules', () => {
   let mock: MockPrisma;
 
@@ -72,13 +85,35 @@ describe('stage transition rules', () => {
 
   it('refuses the final close to Completed without the L4 Real date (L3 closed = monitoring)', async () => {
     const row = fakeSupplierRow({ stage: 'Intelex Handoff' });
-    (row as unknown as { intelexData: unknown }).intelexData = { l4Real: null };
+    (row as unknown as { intelexData: unknown }).intelexData = { ...COMPLETE_INTELEX_DATA, l4Real: null };
     mock.supplier.findUnique.mockResolvedValue(row);
     const attempt = moveSupplierToStage(asPrisma(mock), 'ps1', 'Completed', NOTE, actor);
     await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
-    await expect(attempt).rejects.toThrow(/L4 Real date is missing/);
+    await expect(attempt).rejects.toThrow(/L4 \(Real date missing\)/);
     expect(mock.supplier.update).not.toHaveBeenCalled();
     expect(mock.completionEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses the final close when L4 Real is present but its Expected date is missing, naming the level', async () => {
+    const row = fakeSupplierRow({ stage: 'Intelex Handoff' });
+    (row as unknown as { intelexData: unknown }).intelexData = { ...COMPLETE_INTELEX_DATA, l4Expected: null };
+    mock.supplier.findUnique.mockResolvedValue(row);
+    const attempt = moveSupplierToStage(asPrisma(mock), 'ps1', 'Completed', NOTE, actor);
+    await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
+    await expect(attempt).rejects.toThrow(/L4 \(Expected date missing\)/);
+    expect(mock.supplier.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses the final close when the Record tab is incomplete, even with a full Timeline', async () => {
+    const row = fakeSupplierRow({ stage: 'Intelex Handoff' });
+    (row as unknown as { intelexData: unknown }).intelexData = {
+      ...COMPLETE_INTELEX_DATA, investigateRecordNumber: null,
+    };
+    mock.supplier.findUnique.mockResolvedValue(row);
+    const attempt = moveSupplierToStage(asPrisma(mock), 'ps1', 'Completed', NOTE, actor);
+    await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
+    await expect(attempt).rejects.toThrow(/Record \(creation date and\/or Investigate record number missing\)/);
+    expect(mock.supplier.update).not.toHaveBeenCalled();
   });
 
   it('refuses the final close when the supplier has no Intelex data at all', async () => {
@@ -91,7 +126,7 @@ describe('stage transition rules', () => {
 
   it('completes a supplier from Intelex Handoff (status + completion entry + history)', async () => {
     const row = fakeSupplierRow({ stage: 'Intelex Handoff' });
-    (row as unknown as { intelexData: unknown }).intelexData = { l4Real: '2026-10-01' };
+    (row as unknown as { intelexData: unknown }).intelexData = { ...COMPLETE_INTELEX_DATA };
     mock.supplier.findUnique.mockResolvedValue(row);
     mock.stage.findUniqueOrThrow.mockResolvedValue({ id: 7, name: 'Completed' });
     mock.supplier.update.mockResolvedValue(row);
@@ -687,8 +722,8 @@ describe('stage-advance notification category', () => {
         stage: from,
         companyInfo: { dunsNumber: '123456789' } as never,
       });
-      // The L4 Real date is only needed by the final close to Completed.
-      (row as unknown as { intelexData: unknown }).intelexData = { l4Real: '2026-10-01' };
+      // A fully-complete Intelex Handoff is only needed by the final close to Completed.
+      (row as unknown as { intelexData: unknown }).intelexData = { ...COMPLETE_INTELEX_DATA };
       mock.supplier.findUnique.mockResolvedValue(row);
       mock.stage.findUniqueOrThrow.mockResolvedValue({ id: 9, name: to });
       mock.supplier.update.mockResolvedValue(row);

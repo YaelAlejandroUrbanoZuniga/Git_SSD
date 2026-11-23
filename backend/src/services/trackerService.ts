@@ -14,9 +14,9 @@ import { assertMeaningfulText } from '../domain/textValidation';
 import { hasExternalFormData } from '../domain/externalFormGate';
 import { buildPreliminarySeed, type PreliminarySeedSource } from '../domain/preliminarySeed';
 import {
-  INTELEX_FINAL_LEVEL,
   INTELEX_PHASES,
-  hasIntelexReal,
+  INTELEX_TAB_COMPLETION_SELECT,
+  describeIncompleteIntelexTabs,
   intelexLevelsOfPhase,
   type IntelexPhase,
 } from '../domain/intelexLevels';
@@ -111,8 +111,8 @@ export async function moveSupplierToStage(
       technicalInfo: true,
       commercialInfo: true,
       parkingData: true,
-      // The L4 Real date gates the final close to Completed.
-      intelexData: { select: { l4Real: true } },
+      // Record + Timeline fields gate the final close to Completed.
+      intelexData: { select: INTELEX_TAB_COMPLETION_SELECT },
     },
   });
   if (!supplier) throw new NotFoundError(`Supplier ${supplierId} not found`);
@@ -137,13 +137,19 @@ export async function moveSupplierToStage(
   }
   // Final close: a buyer can already use the supplier from L2 on, but it stays
   // in Intelex Handoff (shown as "Ready for use – monitoring" under Completed)
-  // until L4 is closed. Only the move INTO Completed is gated — suppliers
-  // already there are never revalidated.
-  if (newStage === 'Completed' && !hasIntelexReal(supplier.intelexData, INTELEX_FINAL_LEVEL.realKey)) {
-    throw new BusinessRuleError(
-      `Cannot move to Completed — the ${INTELEX_FINAL_LEVEL.label} Real date is missing. `
-      + 'Capture it in the Intelex Timeline tab to close the handoff.',
-    );
+  // until every Intelex tab is complete — Record, Timeline and Efficiency
+  // (the same rule the UI's tab checkmarks use, domain/intelexLevels.ts). This
+  // already implies the L4 Expected and Real dates, since Timeline covers
+  // every level in the sequence — one rule, one message source. Only the move
+  // INTO Completed is gated — suppliers already there are never revalidated.
+  if (newStage === 'Completed') {
+    const missing = describeIncompleteIntelexTabs(supplier.intelexData);
+    if (missing.length > 0) {
+      throw new BusinessRuleError(
+        `Cannot move to Completed — Intelex Handoff is incomplete: ${missing.join('; ')}. `
+        + 'Complete these in the Intelex Record/Timeline tabs to close the handoff.',
+      );
+    }
   }
   // Real business gate (not just a PreliminaryPrefillModal form requirement):
   // a supplier can't reach Preliminary Evaluation without the data the external

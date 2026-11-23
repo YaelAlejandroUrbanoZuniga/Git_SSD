@@ -208,7 +208,7 @@ describe('POST /api/public/form-intake', () => {
       });
 
       expect(res.status).toBe(201);
-      expect(messages().some(m => m.includes('no se pudieron guardar'))).toBe(false);
+      expect(messages().some(m => m.includes('could not be saved'))).toBe(false);
     });
 
     it('201s but names the dropped field when a minority of the answers cannot be stored', async () => {
@@ -225,7 +225,7 @@ describe('POST /api/public/form-intake', () => {
       expect(mock.commercialInfo.upsert.mock.calls[0][0].update).toMatchObject({ facilities: 3 });
       expect(mock.companyInfo.upsert).not.toHaveBeenCalled();
 
-      const warning = messages().find(m => m.includes('no se pudieron guardar'));
+      const warning = messages().find(m => m.includes('could not be saved'));
       expect(warning).toContain('foundedYear');
       expect(warning).toContain('SSD-2026-001');
     });
@@ -269,7 +269,7 @@ describe('POST /api/public/form-intake', () => {
 
       expect(res.status).toBe(201);
       expect(mock.technicalInfo.upsert.mock.calls[0][0].update).toEqual({ technology: 'CNC' });
-      expect(messages().some(m => m.includes('no se pudieron guardar'))).toBe(false);
+      expect(messages().some(m => m.includes('could not be saved'))).toBe(false);
     });
   });
 
@@ -351,7 +351,7 @@ describe('POST /api/public/form-intake', () => {
       // Nothing was reported unstorable.
       expect(mock.notification.createMany.mock.calls
         .flatMap(call => (call[0].data as Array<{ message: string }>))
-        .some(row => row.message.includes('no se pudieron guardar'))).toBe(false);
+        .some(row => row.message.includes('could not be saved'))).toBe(false);
     });
 
     it('persists all fifteen on an Event submission too', async () => {

@@ -1367,14 +1367,14 @@ and are deliberately not merged:
 
 | Failure | When | Notification |
 |---|---|---|
-| Some answers were the wrong shape | Caught **before** the write, per field | *"`{folio}` se registró desde el formulario externo, pero `{n}` de sus respuestas de perfil no se pudieron guardar por venir en un formato inválido: `{campos}`. El resto del perfil sí se guardó…"* — `{campos}` are the **Form's** field names (`employeeRange`, `annualRevenueAmount + annualRevenueCurrency`), not the column names, because whoever reads it opens the Power Automate run or calls the vendor |
-| The PATCH could not run at all | Caught by the `try/catch` around `updateSupplier` — a timeout, a lost connection | *"…sus datos de perfil (compañía, técnicos y comerciales) no se pudieron guardar. Complétalos a mano…"* — stays generic, because a write that never ran says nothing about any individual answer |
+| Some answers were the wrong shape | Caught **before** the write, per field | *"`{folio}` was registered from the external form, but `{n}` of its profile answers could not be saved because they arrived in an invalid format: `{fields}`. The rest of the profile was saved…"* — `{fields}` are the **Form's** field names (`employeeRange`, `annualRevenueAmount + annualRevenueCurrency`), not the column names, because whoever reads it opens the Power Automate run or calls the vendor |
+| The PATCH could not run at all | Caught by the `try/catch` around `updateSupplier` — a timeout, a lost connection | *"…its profile data (company, technical and commercial) could not be saved. Fill it in by hand…"* — stays generic, because a write that never ran says nothing about any individual answer |
 
 > All three warnings above carry the **same category the creation itself used** —
 > `supplier_created_parking` for a `Recommendation`, `supplier_created_scouting`
 > for an `Event` (the unmatched-event branch lands in Scouting Event too) — with
 > `type: 'warning'`. They report a creation that went partly wrong, so they belong
-> in the same colour as the "Nuevo proveedor registrado" row they follow, and are
+> in the same colour as the "New supplier registered" row they follow, and are
 > told apart from it by their message, not by an icon.
 
 **`GET /api/home/summary`** returns `stageCounts` (the 5 working stages, ACTIVE + Direct
@@ -1410,9 +1410,9 @@ both deliberate:
 **One notification per save operation — never one per changed field.** The four write paths
 that summarize a multi-field save (`updateSupplier`, both strategy writers,
 `updateMrlRequirement`) build **one** message naming everything that moved
-(*"Itzel actualizó 4 campos de Aceros del Bajío: DUNS, País, Buyer, Website"*) and issue a
+(*"Itzel updated 4 fields of Aceros del Bajío: DUNS, Country, Buyer, Website"*) and issue a
 single `notifyTeam` call, so a recipient gets exactly one row per save. The shared
-`summarizeChangedFields(labels)` caps the list at 8 labels and appends *"y N más"*, and
+`summarizeChangedFields(labels)` caps the list at 8 labels and appends *"and N more"*, and
 `notifyTeam` trims `Message`/`Link` to their `NVARCHAR(500)`/`(300)` limits, so a wide save
 can neither produce an unreadable message nor blow up the insert.
 

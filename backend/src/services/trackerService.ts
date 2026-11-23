@@ -130,7 +130,7 @@ export async function moveSupplierToStage(
     throw new BusinessRuleError(`Supplier is already in stage "${newStage}"`);
   }
   if (stageIndex(newStage) < stageIndex(currentStage)) {
-    throw new BusinessRuleError('No se permite mover un proveedor hacia una etapa anterior');
+    throw new BusinessRuleError('Moving a supplier to an earlier stage is not allowed');
   }
   if (newStage === 'Completed' && currentStage !== 'Intelex Handoff') {
     throw new BusinessRuleError('Only suppliers in Intelex Handoff can be completed');
@@ -236,7 +236,7 @@ export async function moveSupplierToStage(
     // Notify inside the transaction; swallow failures so notifying can't roll back the move.
     try {
       await notifyTeam(tx, {
-        message: `${supplier.name} avanzó de ${currentStage} a ${newStage}`,
+        message: `${supplier.name} advanced from ${currentStage} to ${newStage}`,
         type: 'info',
         category: categoryForStageAdvance(newStage),
         link: `/tracker/supplier/${supplierId}`,
@@ -340,7 +340,7 @@ async function writeBlacklist(
   // Notify inside the transaction; swallow failures so notifying can't roll back the blacklist.
   try {
     await notifyTeam(tx, {
-      message: `${supplier.name} fue movido a Blacklisted: ${reason}`,
+      message: `${supplier.name} was moved to Blacklisted: ${reason}`,
       type: 'warning',
       category: 'blacklisted',
       link: `/tracker/blacklisted/supplier/${supplier.id}`,

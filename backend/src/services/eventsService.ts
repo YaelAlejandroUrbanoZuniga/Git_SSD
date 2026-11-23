@@ -121,7 +121,7 @@ export async function createEvent(
   // Notify the team — never let a notification failure break the create.
   try {
     await notifyTeam(prisma, {
-      message: `Nuevo evento registrado: ${row.name} (${row.dateStart} – ${row.dateEnd})`,
+      message: `New event registered: ${row.name} (${row.dateStart} – ${row.dateEnd})`,
       type: 'info',
       category: 'event_created',
       link: `/events/${row.id}`,
@@ -171,7 +171,7 @@ export async function updateEvent(
   if (changedFields.length > 0) {
     try {
       await notifyTeam(prisma, {
-        message: `Evento actualizado: ${row.name}`,
+        message: `Event updated: ${row.name}`,
         type: 'info',
         category: 'event_updated',
         link: `/events/${row.id}`,

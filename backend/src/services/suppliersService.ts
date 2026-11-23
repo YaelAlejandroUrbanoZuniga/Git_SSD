@@ -193,7 +193,7 @@ export async function createSupplier(
             country: input.country ?? '',
             manufacturingAddress: input.manufacturingAddress ?? '',
             buyer: input.buyer ?? actor.displayName,
-            scoutingInput: input.scoutingInput ?? (isRecommendation ? 'Registro directo' : ''),
+            scoutingInput: input.scoutingInput ?? (isRecommendation ? 'Direct registration' : ''),
             onboardingDate: today,
             companyInfo: {
               create: {
@@ -251,7 +251,7 @@ export async function createSupplier(
   // Notify the team — never let a notification failure break the create.
   try {
     await notifyTeam(prisma, {
-      message: `Nuevo proveedor registrado: ${input.name.trim()} (${folio})`,
+      message: `New supplier registered: ${input.name.trim()} (${folio})`,
       type: 'info',
       // The same split as the birth stage above: a recommendation is born in
       // Parking Lot, everything else in Scouting Event — so the panel paints the
@@ -341,51 +341,51 @@ function stripPrefix(key: string, prefix: string): string {
 
 // ── Change summary for the notification ─────────────────────────────────
 // One save = one notification, so its message has to say *which* fields moved.
-// Only the fields people recognise on screen get an explicit Spanish label;
+// Only the fields people recognise on screen get an explicit label;
 // everything else is humanized from its wire name (below), which keeps this map
 // from having to mirror all ~120 patchable keys to stay correct.
 const FIELD_LABELS: Record<string, string> = {
-  name: 'Nombre', commodity: 'Commodity', productCategory: 'Categoría de producto',
-  productType: 'Tipo de producto', country: 'País',
-  manufacturingAddress: 'Dirección de manufactura', buyer: 'Buyer',
-  scoutingInput: 'Scouting input', scoutingPhase: 'Fase de scouting',
-  subStatus: 'Sub-status', parkingSubStatus: 'Sub-status de Parking Lot',
-  onboardingDate: 'Fecha de onboarding', preEvalStartDate: 'Inicio de pre-evaluación',
-  selectedForDevelopment: 'Seleccionado para desarrollo',
-  fullName: 'Razón social', dunsNumber: 'DUNS', taxIdNumber: 'Tax ID',
-  website: 'Website', phone: 'Teléfono', contactEmail: 'Email de contacto',
-  contactName: 'Contacto', headquarters: 'Headquarters', companyType: 'Tipo de compañía',
-  foundedYear: 'Año de fundación', recommendedBy: 'Recomendado por',
-  recommenderDept: 'Departamento del recomendador',
-  hqCity: 'Ciudad del corporativo', hqCountry: 'País del corporativo',
-  manufacturingCity: 'Ciudad de manufactura', generalManager: 'Gerente general',
-  firstContactWithNexteer: 'Primer contacto con Nexteer',
-  technology: 'Tecnología', machineryType: 'Maquinaria', processMethod: 'Proceso',
-  pressCapacity: 'Capacidad de prensa', materials: 'Materiales',
-  certifications: 'Certificaciones', knowsCQIs: 'CQIs',
-  safetyCritical: 'Safety critical', safetyExperience: 'Experiencia en safety',
-  toolingDesign: 'Diseño de herramentales', rawMaterialIndex: 'Índice de materia prima',
-  applications: 'Aplicaciones',
-  annualRevenue: 'Ventas anuales', productionVolume: 'Volumen de producción',
-  employees: 'Empleados', facilities: 'Plantas', topCustomers: 'Clientes principales',
-  footprint: 'Presencia', yearsInMexico: 'Años en México', market: 'Enfoque de mercado',
-  businessSector: 'Sector de negocio', automotivePercent: '% automotriz',
-  exportLocalContentPercent: '% de contenido local',
-  exportDestinationCountries: 'Países destino de exportación',
-  exportCapability: 'Capacidad de exportación', confidenceLevel: 'Nivel de confianza',
+  name: 'Name', commodity: 'Commodity', productCategory: 'Product category',
+  productType: 'Product type', country: 'Country',
+  manufacturingAddress: 'Manufacturing address', buyer: 'Buyer',
+  scoutingInput: 'Scouting input', scoutingPhase: 'Scouting phase',
+  subStatus: 'Sub-status', parkingSubStatus: 'Parking Lot sub-status',
+  onboardingDate: 'Onboarding date', preEvalStartDate: 'Pre-evaluation start date',
+  selectedForDevelopment: 'Selected for development',
+  fullName: 'Legal name', dunsNumber: 'DUNS', taxIdNumber: 'Tax ID',
+  website: 'Website', phone: 'Phone', contactEmail: 'Contact email',
+  contactName: 'Contact', headquarters: 'Headquarters', companyType: 'Company type',
+  foundedYear: 'Founded year', recommendedBy: 'Recommended by',
+  recommenderDept: 'Recommender department',
+  hqCity: 'HQ city', hqCountry: 'HQ country',
+  manufacturingCity: 'Manufacturing city', generalManager: 'General manager',
+  firstContactWithNexteer: 'First contact with Nexteer',
+  technology: 'Technology', machineryType: 'Machinery', processMethod: 'Process',
+  pressCapacity: 'Press capacity', materials: 'Materials',
+  certifications: 'Certifications', knowsCQIs: 'CQIs',
+  safetyCritical: 'Safety critical', safetyExperience: 'Safety experience',
+  toolingDesign: 'Tooling design', rawMaterialIndex: 'Raw material index',
+  applications: 'Applications',
+  annualRevenue: 'Annual revenue', productionVolume: 'Production volume',
+  employees: 'Employees', facilities: 'Facilities', topCustomers: 'Top customers',
+  footprint: 'Footprint', yearsInMexico: 'Years in Mexico', market: 'Market focus',
+  businessSector: 'Business sector', automotivePercent: 'Automotive %',
+  exportLocalContentPercent: 'Local content %',
+  exportDestinationCountries: 'Export destination countries',
+  exportCapability: 'Export capability', confidenceLevel: 'Confidence level',
   immexAnswer: 'IMMEX',
-  strengths: 'Fortalezas', weaknesses: 'Debilidades', observations: 'Observaciones',
-  recommendations: 'Recomendaciones', priority: 'Prioridad', primaryDriver: 'Primary driver',
+  strengths: 'Strengths', weaknesses: 'Weaknesses', observations: 'Observations',
+  recommendations: 'Recommendations', priority: 'Priority', primaryDriver: 'Primary driver',
   // Prefixed keys, like `parkingSubStatus` above: these two live ONLY on
   // PreliminaryData, so the bare name never reaches labelForField and the
-  // humanized fallback would render them as "Preliminar: Ssd leader".
-  prelim_ssdLeader: 'Líder SSD', prelim_sdeLeader: 'Líder SDE',
+  // humanized fallback would render them as "Preliminary: Ssd leader".
+  prelim_ssdLeader: 'SSD Leader', prelim_sdeLeader: 'SDE Leader',
 };
 
 // Wire prefixes → the section the field belongs to, for the humanized fallback.
 const FIELD_GROUPS: Array<[prefix: string, group: string]> = [
   [INTELEX_PREFIX, 'Intelex'],
-  [PRELIM_PREFIX, 'Preliminar'],
+  [PRELIM_PREFIX, 'Preliminary'],
   [PARKING_PREFIX, 'Parking Lot'],
 ];
 
@@ -785,10 +785,10 @@ export async function updateSupplier(
   // (dropped above) changes nothing and must notify nobody.
   if (changedFields.length > 0) {
     const labels = changedFields.map(labelForField);
-    const noun = labels.length === 1 ? 'campo' : 'campos';
+    const noun = labels.length === 1 ? 'field' : 'fields';
     try {
       await notifyTeam(prisma, {
-        message: `${actor.displayName} actualizó ${labels.length} ${noun} de ${supplierName}: `
+        message: `${actor.displayName} updated ${labels.length} ${noun} of ${supplierName}: `
           + summarizeChangedFields(labels),
         type: 'info',
         category: categoryForSupplierUpdate(supplier.stage.name),

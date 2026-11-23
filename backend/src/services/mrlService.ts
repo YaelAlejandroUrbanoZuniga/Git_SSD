@@ -90,13 +90,13 @@ function volumeData(v: MrlInput['volumeByYear']) {
 
 // ── Change summary for the notification ─────────────────────────────────
 const MRL_FIELD_LABELS: Record<string, string> = {
-  buyerName: 'Buyer', commodity: 'Commodity', nexteerProductLine: 'Línea de producto Nexteer',
-  partNumber: 'Part number', partDescription: 'Descripción de la parte',
-  mainMaterialsSpecTech: 'Materiales / especificación', peakVolume: 'Peak volume',
-  program: 'Programa', eop: 'EOP', targetPrice: 'Target price', priority: 'Prioridad',
-  primaryDriver: 'Primary driver', keyManufacturingCapabilities: 'Capacidades de manufactura',
-  safetyCriticalPart: 'Safety critical', supplierExperienceInSafetyRequired: 'Experiencia en safety',
-  certifications: 'Certificaciones', knowsCQIs: 'CQIs',
+  buyerName: 'Buyer', commodity: 'Commodity', nexteerProductLine: 'Nexteer product line',
+  partNumber: 'Part number', partDescription: 'Part description',
+  mainMaterialsSpecTech: 'Materials / spec', peakVolume: 'Peak volume',
+  program: 'Program', eop: 'EOP', targetPrice: 'Target price', priority: 'Priority',
+  primaryDriver: 'Primary driver', keyManufacturingCapabilities: 'Key manufacturing capabilities',
+  safetyCriticalPart: 'Safety critical', supplierExperienceInSafetyRequired: 'Safety experience',
+  certifications: 'Certifications', knowsCQIs: 'CQIs',
 };
 
 /** The fields one MRL patch actually writes, as user-facing labels. */
@@ -107,7 +107,7 @@ function changedMrlLabels(patch: MrlInput): string[] {
     if (key === 'volumeByYear') {
       // The volumes are one wire field but six columns — name the years that moved.
       for (const [year, volume] of Object.entries(value as Record<string, unknown>)) {
-        if (volume !== undefined) labels.push(`Volumen ${year}`);
+        if (volume !== undefined) labels.push(`Volume ${year}`);
       }
       continue;
     }
@@ -158,7 +158,7 @@ export async function createMrlRequirement(
   // Notify the team — never let a notification failure break the create.
   try {
     await notifyTeam(prisma, {
-      message: `${actor.displayName} creó un requerimiento MRL: ${describeMrl(row)}`,
+      message: `${actor.displayName} created an MRL requirement: ${describeMrl(row)}`,
       type: 'info',
       category: 'mrl_created',
       link: `/strategy/mrl/${row.id}`,
@@ -212,10 +212,10 @@ export async function updateMrlRequirement(
   // per field, and none at all for a patch that writes nothing.
   const labels = changedMrlLabels(patch);
   if (labels.length > 0) {
-    const noun = labels.length === 1 ? 'campo' : 'campos';
+    const noun = labels.length === 1 ? 'field' : 'fields';
     try {
       await notifyTeam(prisma, {
-        message: `${actor.displayName} actualizó ${labels.length} ${noun} del requerimiento MRL `
+        message: `${actor.displayName} updated ${labels.length} ${noun} of the MRL requirement `
           + `${describeMrl(row)}: ${summarizeChangedFields(labels)}`,
         type: 'info',
         category: 'mrl_updated',
@@ -242,7 +242,7 @@ export async function deleteMrlRequirement(prisma: PrismaClient, id: string, act
   // already gone. The link points at the list, not at the deleted row.
   try {
     await notifyTeam(prisma, {
-      message: `${actor.displayName} eliminó el requerimiento MRL: ${describeMrl(existing)}`,
+      message: `${actor.displayName} deleted the MRL requirement: ${describeMrl(existing)}`,
       type: 'warning',
       category: 'mrl_deleted',
       link: '/strategy/mrl',

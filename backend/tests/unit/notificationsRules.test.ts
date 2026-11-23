@@ -71,7 +71,7 @@ describe('notificationsService', () => {
 
       // A four-field supplier edit is still a single notifyTeam call…
       await notifyTeam(asPrisma(mock), {
-        message: 'Itzel actualizó 4 campos de Aceros del Bajío: DUNS, País, Buyer, Website',
+        message: 'Itzel updated 4 fields of Aceros del Bajío: DUNS, Country, Buyer, Website',
         type: 'info',
         category: 'supplier_updated_scouting',
         excludeUserId: 'itzel',
@@ -97,7 +97,7 @@ describe('notificationsService', () => {
       mock.user.findMany.mockResolvedValue([{ id: 's1' }]);
 
       await notifyTeam(asPrisma(mock), {
-        message: 'X fue movido a Blacklisted: dup',
+        message: 'X was moved to Blacklisted: dup',
         type: 'warning',
         category: 'blacklisted',
         link: '/tracker/blacklisted/supplier/ps1',
@@ -106,7 +106,7 @@ describe('notificationsService', () => {
       const [row] = mock.notification.createMany.mock.calls[0][0].data as any[];
       expect(row.category).toBe('blacklisted');
       expect(row.type).toBe('warning'); // severity is untouched by the category
-      expect(row.message).toBe('X fue movido a Blacklisted: dup');
+      expect(row.message).toBe('X was moved to Blacklisted: dup');
     });
 
     it('trims a long message/link to the column limits instead of failing the insert', async () => {
@@ -127,14 +127,14 @@ describe('notificationsService', () => {
 
   describe('summarizeChangedFields', () => {
     it('lists the changed fields as-is while they fit', () => {
-      expect(summarizeChangedFields(['DUNS', 'País', 'Buyer', 'Website']))
-        .toBe('DUNS, País, Buyer, Website');
+      expect(summarizeChangedFields(['DUNS', 'Country', 'Buyer', 'Website']))
+        .toBe('DUNS, Country, Buyer, Website');
     });
 
     it('caps the list and counts the rest, so a 30-field save still fits Message', () => {
-      const labels = Array.from({ length: 12 }, (_, i) => `Campo ${i + 1}`);
+      const labels = Array.from({ length: 12 }, (_, i) => `Field ${i + 1}`);
       expect(summarizeChangedFields(labels)).toBe(
-        'Campo 1, Campo 2, Campo 3, Campo 4, Campo 5, Campo 6, Campo 7, Campo 8 y 4 más',
+        'Field 1, Field 2, Field 3, Field 4, Field 5, Field 6, Field 7, Field 8 and 4 more',
       );
     });
   });
@@ -339,7 +339,7 @@ describe('domain events that notify', () => {
       expect(rows[0].category).toBe('supplier_updated_scouting');
       // The single message names every field the save touched.
       expect(rows[0].message).toBe(
-        'Itzel actualizó 4 campos de TEST SUPPLIER: DUNS, País, Buyer, Website',
+        'Itzel updated 4 fields of TEST SUPPLIER: DUNS, Country, Buyer, Website',
       );
     });
 
@@ -350,14 +350,14 @@ describe('domain events that notify', () => {
       expect(notifiedRows().some(n => n.userId === 'u-itzel')).toBe(false);
     });
 
-    it('says "1 campo" in the singular', async () => {
+    it('says "1 field" in the singular', async () => {
       await updateSupplier(asPrisma(mock), 'ps1', { country: 'México' }, actor);
-      expect(notifiedRows()[0].message).toContain('actualizó 1 campo de');
+      expect(notifiedRows()[0].message).toContain('updated 1 field of');
     });
 
     it('names the supplier as it is AFTER a rename in the same save', async () => {
       await updateSupplier(asPrisma(mock), 'ps1', { name: 'ACEROS DEL BAJÍO' }, actor);
-      expect(notifiedRows()[0].message).toContain('de ACEROS DEL BAJÍO: Nombre');
+      expect(notifiedRows()[0].message).toContain('of ACEROS DEL BAJÍO: Name');
     });
 
     it('does not notify for an empty patch (nothing was written)', async () => {
@@ -410,7 +410,7 @@ describe('domain events that notify', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0].category).toBe('strategy_updated');
       expect(rows[0].message).toBe(
-        'Itzel actualizó la estrategia de Machining: necesidad 2026 → 15, necesidad 2027 → 8',
+        'Itzel updated the strategy for Machining: need 2026 → 15, need 2027 → 8',
       );
       expect(rows.some(n => n.userId === 'u-itzel')).toBe(false);
     });
@@ -422,7 +422,7 @@ describe('domain events that notify', () => {
       await upsertStrategyEntryByCommodity(asPrisma(mock), 'Machining', { '2026': 20 }, actor);
 
       expect(notifiedRows()[0].message).toBe(
-        'Itzel actualizó la estrategia de Machining: necesidad 2026 → 20',
+        'Itzel updated the strategy for Machining: need 2026 → 20',
       );
     });
 
@@ -453,7 +453,7 @@ describe('domain events that notify', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0].category).toBe('mrl_created');
       expect(rows[0].message).toBe(
-        'Itzel creó un requerimiento MRL: Machining · P-12345 (Ana García)',
+        'Itzel created an MRL requirement: Machining · P-12345 (Ana García)',
       );
       expect(rows.some(n => n.userId === 'u-itzel')).toBe(false);
     });
@@ -471,8 +471,8 @@ describe('domain events that notify', () => {
       const rows = notifiedRows();
       expect(rows).toHaveLength(2);
       expect(rows[0].category).toBe('mrl_updated');
-      expect(rows[0].message).toContain('actualizó 3 campos del requerimiento MRL');
-      expect(rows[0].message).toContain('Target price, Volumen 2026, Volumen 2027');
+      expect(rows[0].message).toContain('updated 3 fields of the MRL requirement');
+      expect(rows[0].message).toContain('Target price, Volume 2026, Volume 2027');
     });
 
     it('does not notify when the MRL patch carries no field', async () => {
@@ -493,7 +493,7 @@ describe('domain events that notify', () => {
       expect(rows[0].type).toBe('warning');
       expect(rows[0].link).toBe('/strategy/mrl');
       expect(rows[0].message).toBe(
-        'Itzel eliminó el requerimiento MRL: Machining · P-12345 (Ana García)',
+        'Itzel deleted the MRL requirement: Machining · P-12345 (Ana García)',
       );
     });
   });

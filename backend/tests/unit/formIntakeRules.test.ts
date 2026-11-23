@@ -139,7 +139,7 @@ describe('formIntakeService.intakeSupplier', () => {
 
     it('still sends the ordinary "new supplier" notification', async () => {
       await intakeSupplier(asPrisma(mock), { ...body, entrySource: 'Recommendation' });
-      expect(notifiedMessages().some(m => m.startsWith('Nuevo proveedor registrado'))).toBe(true);
+      expect(notifiedMessages().some(m => m.startsWith('New supplier registered'))).toBe(true);
     });
   });
 
@@ -180,7 +180,7 @@ describe('formIntakeService.intakeSupplier', () => {
       await intakeSupplier(asPrisma(mock), {
         ...body, entrySource: 'Event', eventName: 'Expo Manufactura 2026',
       });
-      expect(notifiedMessages().some(m => m.includes('no coincide'))).toBe(false);
+      expect(notifiedMessages().some(m => m.includes('does not match'))).toBe(false);
     });
   });
 
@@ -210,8 +210,8 @@ describe('formIntakeService.intakeSupplier', () => {
       expect(warning).toBeDefined();
       expect(warning).toContain('"Feria Regional del Bajío"');
       // Distinct from the ordinary create notification, which also went out.
-      expect(warning).not.toMatch(/^Nuevo proveedor registrado/);
-      expect(notifiedMessages().some(m => m.startsWith('Nuevo proveedor registrado'))).toBe(true);
+      expect(warning).not.toMatch(/^New supplier registered/);
+      expect(notifiedMessages().some(m => m.startsWith('New supplier registered'))).toBe(true);
     });
 
     it('marks that notification as a warning, not routine info', async () => {
@@ -286,7 +286,7 @@ describe('formIntakeService.intakeSupplier', () => {
       expect(result).toEqual({ outcome: 'created', id: 'ps1', folio: 'SSD-2026-001' });
       // Loud, not silent: an error log plus a notification naming the folio.
       expect(consoleError).toHaveBeenCalled();
-      expect(notifiedMessages().some(m => m.includes('no se pudieron guardar'))).toBe(true);
+      expect(notifiedMessages().some(m => m.includes('could not be saved'))).toBe(true);
       consoleError.mockRestore();
     });
   });
@@ -333,8 +333,8 @@ describe('formIntakeService.intakeSupplier', () => {
         expect(tech).toMatchObject({ technology: 'CNC', safetyCritical: true });
         expect(commercial).toMatchObject({ facilities: 3, topCustomers: 'OEM A, OEM B' });
         // The only notification is the ordinary "new supplier" one.
-        expect(notifiedMessages().some(m => m.includes('no se pudieron guardar'))).toBe(false);
-        expect(notifiedMessages().some(m => m.startsWith('Nuevo proveedor registrado'))).toBe(true);
+        expect(notifiedMessages().some(m => m.includes('could not be saved'))).toBe(false);
+        expect(notifiedMessages().some(m => m.startsWith('New supplier registered'))).toBe(true);
       });
     });
 
@@ -365,13 +365,13 @@ describe('formIntakeService.intakeSupplier', () => {
       it('names exactly the 2 dropped fields in a warning notification', async () => {
         await intakeSupplier(asPrisma(mock), twoBad);
 
-        const warning = notifiedMessages().find(m => m.includes('no se pudieron guardar'));
+        const warning = notifiedMessages().find(m => m.includes('could not be saved'));
         expect(warning).toBeDefined();
         expect(warning).toContain('foundedYear');
         expect(warning).toContain('facilities');
         expect(warning).toContain('SSD-2026-001');
         // Names the fields — it is not the generic "the PATCH could not run" one.
-        expect(warning).not.toContain('(compañía, técnicos y comerciales)');
+        expect(warning).not.toContain('(company, technical and commercial)');
         // A field that saved fine is never named.
         expect(warning).not.toContain('taxIdNumber');
       });
@@ -380,7 +380,7 @@ describe('formIntakeService.intakeSupplier', () => {
         await intakeSupplier(asPrisma(mock), twoBad);
         const row = mock.notification.createMany.mock.calls
           .flatMap(call => call[0].data as Array<{ message: string; type: string; category: string }>)
-          .find(r => r.message.includes('no se pudieron guardar'));
+          .find(r => r.message.includes('could not be saved'));
         expect(row?.type).toBe('warning');
         // `twoBad` submits entrySource 'Recommendation', so the warning carries the
         // same Parking Lot category createSupplier already used for this row.
@@ -488,7 +488,7 @@ describe('formIntakeService.intakeSupplier', () => {
         // Only the three answers reach the patch, and nothing is reported dropped.
         expect(patched().tech).toEqual({ technology: 'CNC', certifications: 'IATF 16949' });
         expect(patched().company).toEqual({ foundedYear: 1998 });
-        expect(notifiedMessages().some(m => m.includes('no se pudieron guardar'))).toBe(false);
+        expect(notifiedMessages().some(m => m.includes('could not be saved'))).toBe(false);
       });
     });
   });

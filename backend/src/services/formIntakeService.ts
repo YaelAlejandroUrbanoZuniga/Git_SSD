@@ -174,7 +174,7 @@ export async function intakeSupplier(
 
   // The stage the supplier was just born in, as a category. Every warning below
   // reports a *creation* that went partly wrong, so all three carry the same
-  // value the "Nuevo proveedor registrado" notification createSupplier already
+  // value the "New supplier registered" notification createSupplier already
   // sent for this same row — 'Event' → Scouting Event, 'Recommendation' →
   // Parking Lot — and the panel shows them in that stage's colour. (The
   // unmatched-event path also lands in Scouting Event, so 'Event' covers both of
@@ -209,8 +209,8 @@ export async function intakeSupplier(
     } catch (err) {
       console.error(`[form-intake] profile patch failed for ${folio} (${id}):`, err);
       await notifyTeam(prisma, {
-        message: `${folio} se registró desde el formulario externo, pero sus datos de perfil `
-          + '(compañía, técnicos y comerciales) no se pudieron guardar. Complétalos a mano en el detalle del proveedor.',
+        message: `${folio} was registered from the external form, but its profile data `
+          + '(company, technical and commercial) could not be saved. Fill it in by hand on the supplier detail page.',
         type: 'warning',
         category: createdCategory,
         link: `/suppliers/supplier/${id}`,
@@ -234,10 +234,10 @@ export async function intakeSupplier(
     );
     try {
       await notifyTeam(prisma, {
-        message: `${folio} se registró desde el formulario externo, pero `
-          + `${check.invalid.length} de sus respuestas de perfil no se pudieron guardar por venir `
-          + `en un formato inválido: ${check.invalidWireKeys.join(', ')}. `
-          + 'El resto del perfil sí se guardó; captura esos campos a mano en el detalle del proveedor.',
+        message: `${folio} was registered from the external form, but `
+          + `${check.invalid.length} of its profile answers could not be saved because they arrived `
+          + `in an invalid format: ${check.invalidWireKeys.join(', ')}. `
+          + 'The rest of the profile was saved; enter those fields by hand on the supplier detail page.',
         type: 'warning',
         category: createdCategory,
         link: `/suppliers/supplier/${id}`,
@@ -248,16 +248,16 @@ export async function intakeSupplier(
   }
 
   // ── 5. The unmatched event, said out loud ─────────────────────────────
-  // Distinct from the "Nuevo proveedor registrado" notification createSupplier
+  // Distinct from the "New supplier registered" notification createSupplier
   // already sent, and it quotes the vendor's answer verbatim: that string is the
   // only clue to which event they meant, and it exists nowhere else GSM will
   // look. Never allowed to fail the request — the supplier is already saved.
   if (unmatchedEventName) {
     try {
       await notifyTeam(prisma, {
-        message: `${folio} llegó del formulario externo indicando el evento "${unmatchedEventName}", `
-          + 'que no coincide con ningún evento registrado. El proveedor quedó en Scouting Event SIN vincular; '
-          + 'enlázalo al evento correcto manualmente.',
+        message: `${folio} arrived from the external form naming the event "${unmatchedEventName}", `
+          + 'which does not match any registered event. The supplier was left in Scouting Event UNLINKED; '
+          + 'link it to the correct event manually.',
         type: 'warning',
         category: createdCategory,
         link: `/suppliers/supplier/${id}`,

@@ -93,16 +93,16 @@ export function categoryForSupplierUpdate(stage: string): NotificationCategory {
     : 'supplier_updated_scouting') as NotificationCategory;
 }
 
-/** Spanish relative label matching the frontend's demo format ('hace 1h'). */
+/** Relative label matching the frontend's demo format ('1h ago'). */
 function relativeLabel(from: Date, now: Date = new Date()): string {
   const diffMs = Math.max(0, now.getTime() - from.getTime());
   const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return 'ahora';
-  if (minutes < 60) return `hace ${minutes}m`;
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `hace ${hours}h`;
+  if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  return `hace ${days}d`;
+  return `${days}d ago`;
 }
 
 /** Row → DTO. `time` stays the display label; `createdAt` is the instant the
@@ -258,12 +258,12 @@ export async function notifyTeam(prisma: NotifyClient, input: NotifyInput): Prom
 const MAX_LISTED_FIELDS = 8;
 
 /**
- * `'DUNS, País, Buyer, Website'` — or `'… y 4 más'` past `MAX_LISTED_FIELDS`.
- * Shared by every "N campos changed" message so a save touching thirty fields
+ * `'DUNS, Country, Buyer, Website'` — or `'… and 4 more'` past `MAX_LISTED_FIELDS`.
+ * Shared by every "N fields changed" message so a save touching thirty fields
  * still fits in `Message` and stays readable.
  */
 export function summarizeChangedFields(labels: string[]): string {
   const listed = labels.slice(0, MAX_LISTED_FIELDS);
   const extra = labels.length - listed.length;
-  return extra > 0 ? `${listed.join(', ')} y ${extra} más` : listed.join(', ');
+  return extra > 0 ? `${listed.join(', ')} and ${extra} more` : listed.join(', ');
 }

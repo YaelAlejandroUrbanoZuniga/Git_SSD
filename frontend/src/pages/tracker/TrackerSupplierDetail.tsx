@@ -747,7 +747,7 @@ function TabScoutingEvent({ supplier, onComplete }: { supplier: TrackerSupplier;
 
   async function handleSave() {
     const ok = await saveSupplier(supplier, s => {
-      s.scoutingInput = isDirect ? 'Registro directo' : eventName;
+      s.scoutingInput = isDirect ? 'Direct registration' : eventName;
       s.entrySource = isDirect ? 'Recommendation' : 'Scouting Event';
       s.scoutingTabsCompleted.scoutingEvent = true;
     });
@@ -760,7 +760,7 @@ function TabScoutingEvent({ supplier, onComplete }: { supplier: TrackerSupplier;
       <h3 style={{ fontSize: 14, fontWeight: 700, color: '#000000', margin: '0 0 20px' }}>Scouting Event Details</h3>
       <ScoutingField label="Name of event" required={!isDirect}>
         {isDirect
-          ? <input type="text" value="Registro directo" disabled style={{ ...selectStyle, backgroundColor: BRAND_COLORS.background, color: BRAND_COLORS.sidebar }} />
+          ? <input type="text" value="Direct registration" disabled style={{ ...selectStyle, backgroundColor: BRAND_COLORS.background, color: BRAND_COLORS.sidebar }} />
           : scoutingEventSelect(eventName, setEventName, eventNames)}
       </ScoutingField>
       <ScoutingField label="Direct registration">

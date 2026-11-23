@@ -71,14 +71,14 @@ function needsUpdateData(needs: StrategyNeedsPatch): Record<string, number | nul
 }
 
 /**
- * `['necesidad 2026 → 15', 'necesidad 2027 → 8']` — one entry per year the save
+ * `['need 2026 → 15', 'need 2027 → 8']` — one entry per year the save
  * actually writes (a year absent from the patch is untouched, not zeroed), so
  * the notification names exactly what moved.
  */
 function describeNeeds(needs: StrategyNeedsPatch): string[] {
   return NEED_YEARS
     .filter(year => needs[year] !== undefined)
-    .map(year => `necesidad ${year} → ${needs[year] ?? '—'}`);
+    .map(year => `need ${year} → ${needs[year] ?? '—'}`);
 }
 
 /** One notification per strategy save, never one per year. */
@@ -92,7 +92,7 @@ async function notifyStrategySaved(
   if (changes.length === 0) return;
   try {
     await notifyTeam(prisma, {
-      message: `${actor.displayName} actualizó la estrategia de ${commodityName}: `
+      message: `${actor.displayName} updated the strategy for ${commodityName}: `
         + summarizeChangedFields(changes),
       type: 'info',
       category: 'strategy_updated',

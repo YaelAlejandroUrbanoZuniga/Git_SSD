@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api.config';
+import { apiDelete, apiGetCached, apiPatch, apiPost } from './api.config';
 import type { EventProspect, EventProspectsResponse } from '../types';
 
 export interface ProspectImportRowInput {
@@ -26,8 +26,9 @@ export interface ProspectB2bInput {
   b2bLocation?: string | null;
 }
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getProspects(eventId: string): Promise<EventProspectsResponse> {
-  return apiGet(`/events/${eventId}/prospects`);
+  return apiGetCached(`/events/${eventId}/prospects`);
 }
 
 export function importProspects(

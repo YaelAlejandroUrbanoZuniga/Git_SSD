@@ -191,7 +191,14 @@ async function runFetch<T>(path: string, init: RequestInit | undefined, retried:
     // Fall through so the original 401 ApiError still propagates (not silenced).
   }
 
-  if (res.status === 204) return undefined as T;
+  // A successful mutation may have changed any cached list, so the cache is
+  // cleared wholesale rather than guessing which entries it touched.
+  const isMutation = init?.method != null && init.method !== 'GET';
+
+  if (res.status === 204) {
+    if (isMutation) clearApiCache();
+    return undefined as T;
+  }
 
   const body = await res.json().catch(() => null);
 
@@ -216,6 +223,7 @@ async function runFetch<T>(path: string, init: RequestInit | undefined, retried:
     throw new ApiError(finalMessage, res.status, code, requestId);
   }
 
+  if (isMutation) clearApiCache();
   return body as T;
 }
 
@@ -229,3 +237,57 @@ export const apiPatch = <T>(path: string, body?: unknown): Promise<T> =>
 
 export const apiDelete = <T>(path: string): Promise<T> =>
   apiFetch<T>(path, { method: 'DELETE' });
+
+// ── GET response cache ───────────────────────────────────────────────────
+// Switching modules (Visuals ↔ Tracker ↔ Pipeline, …) re-mounts pages that all
+// read the same list/catalog endpoints, so without this every switch re-fetches
+// data that is almost certainly unchanged. Entries are keyed by the exact
+// request path (including querystring) and live for 60s; a concurrent request
+// for a path already in flight gets the same promise instead of firing twice.
+// Any non-GET request that succeeds (see `runFetch` below) clears the whole
+// cache rather than tracking which entries it could have affected — the app's
+// GET volume is small enough that a blunt clear is cheap and can't go stale.
+// AuthContext also clears it on login/logout, since a cached list must never
+// leak from one session into the next.
+//
+// What is cached: list/catalog reads called through `apiGetCached` — see each
+// service file for which functions that is (suppliers, tracker board, events,
+// strategy, reports, users, MRL). What is NOT cached: single-entity detail
+// reads (`getSupplierById`, `getTrackerSupplier`, `getEventById`), `/auth/me`
+// (session identity must always be current), and notifications (GlobalHeader
+// deliberately re-queries on every panel open so the badge can reflect another
+// user's action, which a 60s cache would mask).
+const GET_CACHE_TTL_MS = 60_000;
+const getCache = new Map<string, { data: unknown; expiresAt: number }>();
+const getCacheInFlight = new Map<string, Promise<unknown>>();
+
+/** Drops every cached GET and any in-flight dedupe entry. */
+export function clearApiCache(): void {
+  getCache.clear();
+  getCacheInFlight.clear();
+}
+
+/**
+ * Cached counterpart to `apiGet` for list/catalog endpoints: serves a fresh
+ * (<60s old) cached value with no network call, and folds concurrent requests
+ * for the same path into one in-flight fetch. A failed request is never
+ * cached. Do not use this for single-entity detail reads or anything that
+ * must always be current — use `apiGet` for those.
+ */
+export function apiGetCached<T>(path: string): Promise<T> {
+  const cached = getCache.get(path);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.data as T);
+
+  const inFlight = getCacheInFlight.get(path);
+  if (inFlight) return inFlight as Promise<T>;
+
+  const promise = apiFetch<T>(path)
+    .then(data => {
+      getCache.set(path, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      return data;
+    })
+    .finally(() => { getCacheInFlight.delete(path); });
+
+  getCacheInFlight.set(path, promise);
+  return promise;
+}

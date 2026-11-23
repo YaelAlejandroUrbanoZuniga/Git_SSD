@@ -27,6 +27,7 @@ npm run build       # production build (dist/)
 npm run preview      # preview a production build locally
 npm run lint         # eslint
 npm run typecheck    # tsc --noEmit -p tsconfig.app.json
+npm test             # vitest run (frontend/tests/**/*.test.ts)
 ```
 
 ## Structure
@@ -60,6 +61,21 @@ through [src/services/api.config.ts](src/services/api.config.ts):
   explicitly; the old empty-string spelling is rejected. See
   [.env.example](.env.example).
 - `apiGet/apiPost/apiPatch/apiDelete` — JSON in/out.
+- **`apiGetCached`** — same as `apiGet`, but for list/catalog endpoints: caches
+  the response by URL for 60s and folds concurrent identical requests into one
+  in-flight fetch, so switching modules (Visuals ↔ Tracker ↔ Pipeline, …)
+  within that window makes no new request. Any successful `apiPost/apiPatch/
+  apiDelete` clears the whole cache, as does login/logout
+  (`AuthContext.clearLocalSession`/`login`), so an edit is always visible the
+  moment you navigate back and a cache never survives a session change. Used
+  by every service's list call (`getSuppliers`, `getTrackerSuppliers`,
+  `getScoutingEvents`, `getStrategyEntries`, `getUsers`, the `reportsService`
+  reads, …). **Not** used for single-entity detail reads (`getSupplierById`,
+  `getTrackerSupplier`, `getEventById`) or `/auth/me`, which must always be
+  current, nor for `getNotifications`, which `GlobalHeader` already re-queries
+  on every panel open so it can reflect another user's action — see
+  `api.config.ts`'s cache comment and `src/services/*.ts` call sites for the
+  full list. Unit tests: `frontend/tests/apiCache.test.ts` (`npm test`).
 - **`ApiError`** — every failure is normalised to this. `message` is the
   backend's own `{ error }` sentence (business rules, validation, 404s), so it
   can be shown to a user. `status === 0` means the request never reached the

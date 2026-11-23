@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AppRole } from '../types';
 import {
-  ApiError, apiGet, apiPost, setRefreshToken, setToken,
+  ApiError, apiGet, apiPost, clearApiCache, setRefreshToken, setToken,
   TOKEN_KEY, REFRESH_KEY, USER_KEY,
 } from '../services/api.config';
 
@@ -61,6 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(null);
     setUser(null);
     setStatus('unauthenticated');
+    // A cached list must never leak from this session into the next one that
+    // logs in on the same tab.
+    clearApiCache();
   }, []);
 
   // Initial hydration: adopt a stored session optimistically, then confirm with /me.
@@ -135,6 +138,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await apiPost<LoginResponse>('/auth/login', { username, password });
+    // Belt-and-suspenders: the POST above already cleared it, but a different
+    // user logging in on the same tab must never see a stale cache either way.
+    clearApiCache();
     localStorage.setItem(TOKEN_KEY, res.token);
     localStorage.setItem(REFRESH_KEY, res.refreshToken);
     localStorage.setItem(USER_KEY, JSON.stringify(res.user));

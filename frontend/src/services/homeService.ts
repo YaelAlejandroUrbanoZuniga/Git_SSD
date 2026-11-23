@@ -1,4 +1,4 @@
-import { apiGet } from './api.config';
+import { apiGetCached } from './api.config';
 
 /** Aggregated, anonymous home summary. */
 export interface HomeSummary {
@@ -10,6 +10,7 @@ export interface HomeSummary {
   upcomingEvents: { id: string; name: string; dateStart: string; location: string }[];
 }
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getHomeSummary(): Promise<HomeSummary> {
-  return apiGet('/home/summary');
+  return apiGetCached('/home/summary');
 }

@@ -1,6 +1,10 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from './api.config';
 import type { Notification } from '../types';
 
+// Deliberately NOT run through apiGetCached: notifications can be created by
+// someone else's action, not just this user's own mutations, so a 60s cache
+// would mask them. GlobalHeader already re-queries this on every panel open
+// for the same reason (see its comment) — a cache here would undo that.
 export function getNotifications(): Promise<Notification[]> {
   return apiGet('/notifications');
 }

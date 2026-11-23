@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from './api.config';
+import { apiGet, apiGetCached, apiPatch, apiPost } from './api.config';
 import { TERMINAL_STAGE_CONFIG, type StageConfigEntry } from '../constants/stage-config';
 import type { IntelexPhase } from '../constants/intelex-levels';
 import type { SubStatus, SupplierListItem, TrackerStage, TrackerSupplier } from '../types';
@@ -11,27 +11,29 @@ import type { SubStatus, SupplierListItem, TrackerStage, TrackerSupplier } from 
  * serve them — see that constant for why.
  */
 export async function getTrackerStageConfig(): Promise<StageConfigEntry[]> {
-  const working = await apiGet<StageConfigEntry[]>('/tracker/stage-config');
+  const working = await apiGetCached<StageConfigEntry[]>('/tracker/stage-config');
   return [...working, ...TERMINAL_STAGE_CONFIG];
 }
 
 /**
  * Board list: ACTIVE + COMPLETED, Direct material only (backend business rule).
- * List items — no notes/history/documents/parts (see SupplierListItem).
+ * List items — no notes/history/documents/parts (see SupplierListItem). Cached
+ * for 60s (see api.config's apiGetCached).
  */
 export function getTrackerSuppliers(stage?: TrackerStage): Promise<SupplierListItem[]> {
-  return apiGet(`/tracker/suppliers${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`);
+  return apiGetCached(`/tracker/suppliers${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`);
 }
 
 /**
  * Intelex Handoff suppliers of one phase — `monitoring` is L2+ (ready for use),
  * filtered by the backend from the live level. Still Intelex Handoff suppliers:
- * this is a view, not a stage.
+ * this is a view, not a stage. Cached for 60s.
  */
 export function getIntelexPhaseSuppliers(phase: IntelexPhase): Promise<SupplierListItem[]> {
-  return apiGet(`/tracker/suppliers?stage=${encodeURIComponent('Intelex Handoff')}&phase=${phase}`);
+  return apiGetCached(`/tracker/suppliers?stage=${encodeURIComponent('Intelex Handoff')}&phase=${phase}`);
 }
 
+/** Single-supplier detail — never cached, unlike the list calls above. */
 export function getTrackerSupplier(id: string): Promise<TrackerSupplier> {
   return apiGet(`/tracker/suppliers/${id}`);
 }

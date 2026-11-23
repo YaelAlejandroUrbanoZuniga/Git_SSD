@@ -1,4 +1,4 @@
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from './api.config';
+import { ApiError, apiDelete, apiGet, apiGetCached, apiPatch, apiPost } from './api.config';
 import { addSupplierToEvent } from './eventsService';
 import type {
   BlacklistedSupplier, BlacklistedSupplierListItem, CompletedSupplierListItem,
@@ -6,22 +6,24 @@ import type {
 } from '../types';
 
 // The four list calls return list items (no notes/history/documents/parts —
-// see SupplierListItem); getSupplierById returns the full supplier.
+// see SupplierListItem) and are cached for 60s (see api.config's apiGetCached);
+// getSupplierById returns the full supplier and is never cached — a detail
+// page must always show the latest data.
 
 export function getSuppliers(): Promise<(SupplierListItem | BlacklistedSupplierListItem)[]> {
-  return apiGet('/suppliers');
+  return apiGetCached('/suppliers');
 }
 
 export function getTrackerSuppliers(): Promise<SupplierListItem[]> {
-  return apiGet('/suppliers/tracker');
+  return apiGetCached('/suppliers/tracker');
 }
 
 export function getBlacklistedSuppliers(): Promise<BlacklistedSupplierListItem[]> {
-  return apiGet('/suppliers/blacklisted');
+  return apiGetCached('/suppliers/blacklisted');
 }
 
 export function getCompletedSuppliers(): Promise<CompletedSupplierListItem[]> {
-  return apiGet('/suppliers/completed');
+  return apiGetCached('/suppliers/completed');
 }
 
 export function getSupplierById(

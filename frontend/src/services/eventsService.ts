@@ -1,10 +1,12 @@
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from './api.config';
+import { ApiError, apiDelete, apiGet, apiGetCached, apiPatch, apiPost } from './api.config';
 import type { EventNote, TrackerSupplier, ScoutingEvent } from '../types';
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getScoutingEvents(): Promise<ScoutingEvent[]> {
-  return apiGet('/events');
+  return apiGetCached('/events');
 }
 
+/** Single-event detail — never cached, unlike the list call above. */
 export function getEventById(id: string): Promise<ScoutingEvent | undefined> {
   return apiGet<ScoutingEvent>(`/events/${id}`).catch(err => {
     if (err instanceof ApiError && err.status === 404) return undefined;

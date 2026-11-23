@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api.config';
+import { apiDelete, apiGetCached, apiPatch, apiPost } from './api.config';
 import type { AppRole } from '../types';
 
 /** A user row as returned by the backend /api/users endpoints. */
@@ -11,8 +11,9 @@ export interface ManagedUser {
   role: AppRole;
 }
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getUsers(): Promise<ManagedUser[]> {
-  return apiGet('/users');
+  return apiGetCached('/users');
 }
 
 /**

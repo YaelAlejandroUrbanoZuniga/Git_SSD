@@ -1,10 +1,11 @@
-import { apiGet, apiPatch } from './api.config';
+import { apiGetCached, apiPatch } from './api.config';
 import type {
   CommodityStrategyRow, SupplierListItem, StrategyEntry,
 } from '../types';
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getStrategyEntries(): Promise<StrategyEntry[]> {
-  return apiGet('/strategy/entries');
+  return apiGetCached('/strategy/entries');
 }
 
 export function updateStrategyEntry(
@@ -25,13 +26,14 @@ export function upsertStrategyNeeds(
   return apiPatch(`/strategy/entries/by-commodity/${encodeURIComponent(commodity)}`, { strategyNeeds: needs });
 }
 
-/** Per-commodity roll-up — the backend runs the same algorithm StrategyPage used to. */
+/** Per-commodity roll-up — the backend runs the same algorithm StrategyPage used to. Cached for 60s. */
 export function getStrategyOverview(): Promise<CommodityStrategyRow[]> {
-  return apiGet('/strategy/overview');
+  return apiGetCached('/strategy/overview');
 }
 
+/** Cached for 60s — keyed by the full URL, so each commodity gets its own entry. */
 export function getCommodityDrilldown(
   commodity: string,
 ): Promise<{ row: CommodityStrategyRow; suppliers: SupplierListItem[] }> {
-  return apiGet(`/strategy/commodity/${encodeURIComponent(commodity)}`);
+  return apiGetCached(`/strategy/commodity/${encodeURIComponent(commodity)}`);
 }

@@ -1,12 +1,13 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api.config';
+import { apiDelete, apiGetCached, apiPatch, apiPost } from './api.config';
 import type { MRLRequirement } from '../types';
 
 // MRL requirements are served under the strategy module on the backend
 // (`/api/strategy/mrl`); they keep their own service here to match how the
 // pages consume them.
 
+/** Cached for 60s (see api.config's apiGetCached). */
 export function getMRLRequirements(): Promise<MRLRequirement[]> {
-  return apiGet('/strategy/mrl');
+  return apiGetCached('/strategy/mrl');
 }
 
 export function createMRLRequirement(

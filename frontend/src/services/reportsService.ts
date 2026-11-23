@@ -1,4 +1,4 @@
-import { apiGet } from './api.config';
+import { apiGetCached } from './api.config';
 import type { RecentActivityItem } from '../types';
 
 // Wire shapes — mirror backend/src/services/reportsService.ts exactly.
@@ -69,26 +69,26 @@ function withCommodity(base: string, commodityId?: number): string {
   return qs ? `${path}?${qs}` : path;
 }
 
-/** Week-over-week diff for an explicit date range. */
+/** Week-over-week diff for an explicit date range. Cached for 60s (see api.config's apiGetCached). */
 export function getWeeklyReport(from: string, to: string, commodityId?: number): Promise<WeeklyReport> {
   const params = new URLSearchParams({ from, to });
   if (commodityId != null) params.set('commodityId', String(commodityId));
-  return apiGet(`/reports/weekly?${params.toString()}`);
+  return apiGetCached(`/reports/weekly?${params.toString()}`);
 }
 
-/** Convenience: the last 7 days ending today (backend computes the range). */
+/** Convenience: the last 7 days ending today (backend computes the range). Cached for 60s. */
 export function getLatestWeeklyReport(commodityId?: number): Promise<WeeklyReport> {
-  return apiGet(withCommodity('/reports/weekly/latest', commodityId));
+  return apiGetCached(withCommodity('/reports/weekly/latest', commodityId));
 }
 
 /**
  * Unified, newest-first feed of real system events (supplier stage moves +
  * scouting event creations). Not yet wired into any screen — see
- * frontend/src/types's RecentActivityItem for the shape.
+ * frontend/src/types's RecentActivityItem for the shape. Cached for 60s.
  */
 export function getRecentActivity(limit?: number): Promise<RecentActivityItem[]> {
   const params = new URLSearchParams();
   if (limit != null) params.set('limit', String(limit));
   const qs = params.toString();
-  return apiGet(`/reports/recent-activity${qs ? `?${qs}` : ''}`);
+  return apiGetCached(`/reports/recent-activity${qs ? `?${qs}` : ''}`);
 }

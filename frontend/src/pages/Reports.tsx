@@ -5,6 +5,7 @@ import { faInbox, faArrowRight, faRotateRight } from '@fortawesome/free-solid-sv
 import { LoadingState } from '../components/LoadingState';
 import { PAGE_FETCH_DELAY_MS } from '../components/loadingDelays';
 import { EmptyState } from '../components/EmptyState';
+import { InfoHint } from '../components/InfoHint';
 import { moduleIcons } from '../components/moduleIcons';
 import { TRACKER_STAGE_CONFIG, TERMINAL_STAGE_CONFIG } from '../constants/stage-config';
 import { INTELEX_LEVELS, INTELEX_LEVEL_COLOR } from '../constants/intelex-levels';
@@ -56,7 +57,7 @@ const cardStyle: React.CSSProperties = {
   backgroundColor: BRAND_COLORS.cards, borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
 };
 const sectionSubtitleStyle: React.CSSProperties = {
-  fontSize: 13, color: BRAND_COLORS.sidebar, margin: '0 0 12px',
+  fontSize: 13, color: BRAND_COLORS.sidebar, margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 6,
 };
 
 /** Today and today − 7 days as 'YYYY-MM-DD' (matches the backend's latest range). */
@@ -671,9 +672,11 @@ export function Reports() {
           {tab === 'matrix' && (
             <section>
               <p style={sectionSubtitleStyle}>
-                Active suppliers per commodity and stage on {formatDay(report.to)}, with the change since {formatDay(report.from)}.
-                Intelex Handoff also breaks down by sub-level as it stood on that date.
-                Click a cell to open that stage filtered to the commodity.
+                Active suppliers per commodity and stage, vs. {formatDay(report.from)}
+                <InfoHint
+                  label="About this matrix"
+                  text={`Active suppliers per commodity and stage on ${formatDay(report.to)}, with the change since ${formatDay(report.from)}. Intelex Handoff also breaks down by sub-level as it stood on that date. Click a cell to open that stage filtered to the commodity.`}
+                />
               </p>
               <SuppliersPerStageMatrix report={report} />
             </section>

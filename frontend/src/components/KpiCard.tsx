@@ -5,6 +5,7 @@ import { colors, tint } from '../tokens/colors';
 import { type, iconSize } from '../tokens/typography';
 import { padding, radius, shadows, heights } from '../tokens/spacing';
 import { transitions } from '../tokens/motion';
+import { InfoHint } from './InfoHint';
 
 interface KpiCardProps {
   icon: IconDefinition;
@@ -16,6 +17,8 @@ interface KpiCardProps {
   sub?: string;
   /** Optional: navigates to the list behind the number. */
   onClick?: () => void;
+  /** Full methodology text for an `InfoHint` placed right after the label. */
+  hint?: string | string[];
 }
 
 /**
@@ -23,7 +26,7 @@ interface KpiCardProps {
  * circle on the right, centered against the FULL HEIGHT of the card — never
  * against the label.
  */
-export function KpiCard({ icon, color, label, value, sub, onClick }: KpiCardProps) {
+export function KpiCard({ icon, color, label, value, sub, onClick, hint }: KpiCardProps) {
   const [hovered, hoverProps] = useHover(!onClick);
   return (
     <div
@@ -48,7 +51,16 @@ export function KpiCard({ icon, color, label, value, sub, onClick }: KpiCardProp
       }}
     >
       <div style={{ minWidth: 0 }}>
-        <span style={{ ...type.kpiLabel, display: 'block' }}>{label}</span>
+        <span style={{ ...type.kpiLabel, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {label}
+          {hint && (
+            // Stops the hint's own click/keyboard activation from bubbling into
+            // the card's onClick/onKeyDown (e.g. navigation) when the card itself is clickable.
+            <span onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+              <InfoHint text={hint} label={`About "${label}"`} />
+            </span>
+          )}
+        </span>
         <span style={{ ...type.kpiValue, display: 'block', marginTop: 4 }}>{value}</span>
         {sub && <span style={{ ...type.kpiSubtext, display: 'block', marginTop: 4 }}>{sub}</span>}
       </div>

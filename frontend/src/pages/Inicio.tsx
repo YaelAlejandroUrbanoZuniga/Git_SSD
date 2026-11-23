@@ -350,11 +350,29 @@ export function Inicio() {
 
       {/* KPI Row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16, marginBottom: 24 }}>
-        <KpiCard label="Active Suppliers" value={activeSuppliers} icon={faBuilding} color={ACCENT_COLORS.purple} sub={`${blacklistedCount} blacklisted`} />
-        <KpiCard label="Active in Tracker" value={inTracker} icon={faTimeline} color="#02B3E1" sub={`${completedCount} completed to date`} />
-        <KpiCard label="Events this month" value={eventsThisMonth} icon={faCalendarCheck} color={ACCENT_COLORS.info} sub={`${upcomingEventsCount} upcoming`} />
-        <KpiCard label="Blacklisted" value={blacklistedCount} icon={faBan} color="#000000" sub="rejected suppliers" />
-        <KpiCard label="Completed" value={completedCount} icon={faCircleCheck} color="#6ABF4B" sub="approved suppliers" />
+        <KpiCard
+          label="Active Suppliers" value={activeSuppliers} icon={faBuilding} color={ACCENT_COLORS.purple}
+          sub={`${blacklistedCount} blacklisted`}
+          hint="Every supplier in the system right now — active tracker, completed and blacklisted combined."
+        />
+        <KpiCard
+          label="Active in Tracker" value={inTracker} icon={faTimeline} color="#02B3E1"
+          sub={`${completedCount} completed to date`}
+          hint="Suppliers currently in the active pipeline (Scouting Event through Intelex Handoff), excluding Completed and Blacklisted."
+        />
+        <KpiCard
+          label="Events this month" value={eventsThisMonth} icon={faCalendarCheck} color={ACCENT_COLORS.info}
+          sub={`${upcomingEventsCount} upcoming`}
+          hint="Scouting events currently Upcoming or Ongoing, as of now (not filtered by calendar month)."
+        />
+        <KpiCard
+          label="Blacklisted" value={blacklistedCount} icon={faBan} color="#000000" sub="rejected suppliers"
+          hint="Suppliers rejected at any stage, as of now."
+        />
+        <KpiCard
+          label="Completed" value={completedCount} icon={faCircleCheck} color="#6ABF4B" sub="approved suppliers"
+          hint="Suppliers that finished the full onboarding pipeline, as of now."
+        />
       </div>
 
       {/* Middle section: 60/40 */}
@@ -378,7 +396,11 @@ export function Inicio() {
               iconColor={BRAND_COLORS.accentRed}
               title="SLA Overview"
               action={{ label: 'View Tracker →', onClick: () => navigate('/tracker') }}
+              hint="SLA status is measured from days since a supplier entered Parking Lot — the clock the five working stages share. Green: within 75 days. Yellow: 75–89 days. Red: 90+ days. 'Not started' means the supplier hasn't reached Parking Lot yet, so the clock hasn't begun."
             />
+            <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+              Active tracker suppliers by SLA status, by days since Parking Lot
+            </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {slaBuckets.map(bucket => (
@@ -436,7 +458,11 @@ export function Inicio() {
               icon={faTriangleExclamation}
               iconColor={BRAND_COLORS.accentRed}
               title="Critical Suppliers"
+              hint="The ten suppliers with the worst SLA status — red suppliers first, then yellow — ranked by days since entering Parking Lot. Computed once when the page loads; click a card to open that supplier."
             />
+            <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+              Red/yellow SLA suppliers, most overdue first
+            </p>
             {/* Scoped pulse animation for the "Overdue" badge, following the
                 same local-<style>-block + prefers-reduced-motion pattern as
                 LoadingState.tsx's spinner — no animation library involved.
@@ -555,7 +581,15 @@ export function Inicio() {
 
         {/* Recent Activity - 40% */}
         <div style={{ flex: 1, backgroundColor: BRAND_COLORS.cards, borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', padding: 20 }}>
-          <CardHeader icon={faClockRotateLeft} iconColor={ACCENT_COLORS.purple} title="Recent Activity" />
+          <CardHeader
+            icon={faClockRotateLeft}
+            iconColor={ACCENT_COLORS.purple}
+            title="Recent Activity"
+            hint="The most recent stage changes and new scouting events, newest first, capped at 8 entries."
+          />
+          <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+            Latest stage moves and new events, newest first
+          </p>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {activityItems.map((item, i) => (
@@ -591,7 +625,11 @@ export function Inicio() {
             iconColor={ACCENT_COLORS.pink}
             title="Upcoming Events"
             action={{ label: 'View all →', onClick: () => navigate('/events') }}
+            hint="The three soonest scouting events that are Upcoming or Ongoing, sorted by start date."
           />
+          <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+            Next scheduled or running events
+          </p>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {upcomingEvents.map((evt, i) => {
@@ -639,7 +677,11 @@ export function Inicio() {
             iconColor={ACCENT_COLORS.info}
             title="Tracker by Stage"
             action={{ label: 'View Tracker →', onClick: () => navigate('/tracker') }}
+            hint="Current count of suppliers in each of the five working stages (Scouting Event through Intelex Handoff). Completed and Blacklisted are not shown here — see the KPI row above."
           />
+          <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+            Active suppliers per working stage, right now
+          </p>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {stageCounts.map((stage, i) => (
@@ -661,7 +703,15 @@ export function Inicio() {
 
         {/* Top Commodities */}
         <div style={{ backgroundColor: BRAND_COLORS.cards, borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', padding: 20 }}>
-          <CardHeader icon={faLayerGroup} iconColor="#D4A017" title="Top Commodities" />
+          <CardHeader
+            icon={faLayerGroup}
+            iconColor="#D4A017"
+            title="Top Commodities"
+            hint="The five commodities with the most suppliers across the whole system (active tracker, completed and blacklisted combined), ranked by count."
+          />
+          <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 12px' }}>
+            Commodities with the most suppliers, right now
+          </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {topCommodities.map(([name, count]) => (

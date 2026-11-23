@@ -8,6 +8,7 @@
 // `exceljs` / `jspdf` are loaded on demand inside the writers.
 
 import { needBand } from './strategy-helpers';
+import { PENDING_GSM_COMMODITY } from '../constants/catalogs';
 
 /** The page-wide Period as the user sees it: option label + rendered range. */
 export interface ReportPeriod { label: string; display: string }
@@ -152,20 +153,83 @@ export interface VisualsReport {
 export type ReportSectionKey =
   'stages' | 'commodities' | 'countries' | 'strategyPotential' | 'strategyInvestigate' | 'eventStatus' | 'conversion' | 'buyerGroups';
 
+/** The exports' caveat for the High Potential card — reused verbatim as its on-screen `InfoHint`. */
+const STRATEGY_POTENTIAL_NOTE = 'Progress = suppliers currently in Preliminary Evaluation or Supplier Evaluation for the '
+  + 'commodity (blacklisted and every other stage excluded) ÷ its 2026 need: under 70% red, 70–99% amber, 100% or '
+  + 'more green (the bar stops at 100%; any surplus is shown as "+N over"). Remaining = need − that count. Only '
+  + 'commodities with a 2026 need are listed. This card is a current snapshot and ignores the Period filter. '
+  + `"${PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to those same `
+  + 'two stages — it is not a strategy target.';
+
+/** The exports' caveat for the Investigate-to-L4 card — reused verbatim as its on-screen `InfoHint`. */
+const STRATEGY_INVESTIGATE_NOTE = 'Progress = suppliers that achieved the KPI level for the commodity — Completed, or '
+  + 'Intelex Handoff with its L3 real date captured — ÷ its 2026 need: under 70% red, 70–99% amber, 100% or more '
+  + 'green (the bar stops at 100%; any surplus is shown as "+N over"). "In Intelex" is every supplier in Intelex '
+  + 'Handoff or Completed, shown as context only — it never drives the bar. Remaining = need − achieved. Only '
+  + 'commodities with a 2026 need are listed. This card is a current snapshot and ignores the Period filter. '
+  + `"${PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to the same `
+  + 'Intelex/Completed stages — it is not a strategy target.';
+
 /**
- * Per-section naming, in on-screen order: `title` is the card title (also the
- * PDF heading), `sheet` the Excel sheet name (≤ 31 chars, no ':'), `slug` the
- * single-card filename part.
+ * Per-section naming and explanatory copy, in on-screen order: `title` is the
+ * card title (also the PDF heading), `sheet` the Excel sheet name (≤ 31
+ * chars, no ':'), `slug` the single-card filename part, `subtitle` the
+ * one-line "what is counted vs. what it's compared against" shown under the
+ * title, and `note` the full methodology — shown in the card's `InfoHint`
+ * popover AND passed as that section's `SectionScope.note`, so the on-screen
+ * explanation and the exported one can never drift apart.
  */
-export const REPORT_SECTIONS: Record<ReportSectionKey, { title: string; sheet: string; slug: string }> = {
-  stages: { title: 'Suppliers by Stage', sheet: 'Suppliers by Stage', slug: 'suppliers-by-stage' },
-  commodities: { title: 'Distribution by Commodity', sheet: 'Distribution by Commodity', slug: 'distribution-by-commodity' },
-  countries: { title: 'Geographic Distribution', sheet: 'Geographic Distribution', slug: 'geographic-distribution' },
-  strategyPotential: { title: 'Strategy - High Potential Suppliers (Preliminary)', sheet: 'Strategy High Potential', slug: 'strategy-high-potential' },
-  strategyInvestigate: { title: 'Strategy - Suppliers Investigate to L4', sheet: 'Strategy Investigate L4', slug: 'strategy-investigate-to-l4' },
-  eventStatus: { title: 'Events by Status', sheet: 'Events by Status', slug: 'events-by-status' },
-  conversion: { title: 'Conversion rate per event', sheet: 'Conversion per Event', slug: 'conversion-rate-per-event' },
-  buyerGroups: { title: 'Summary by Buyer', sheet: 'Buyer by Stage', slug: 'summary-by-buyer' },
+export const REPORT_SECTIONS: Record<ReportSectionKey, { title: string; sheet: string; slug: string; subtitle: string; note: string }> = {
+  stages: {
+    title: 'Suppliers by Stage', sheet: 'Suppliers by Stage', slug: 'suppliers-by-stage',
+    subtitle: 'Suppliers onboarded in the period, per tracker stage',
+    note: 'Counts suppliers onboarded within the Period filter above, grouped by their current tracker stage — '
+      + 'Completed and Blacklisted count as their own stage. Filter by commodity to narrow every bar to that commodity.',
+  },
+  commodities: {
+    title: 'Distribution by Commodity', sheet: 'Distribution by Commodity', slug: 'distribution-by-commodity',
+    subtitle: 'Suppliers onboarded in the period, per commodity',
+    note: 'Counts suppliers onboarded within the Period filter above, grouped by commodity. Filter by stage or '
+      + 'buyer to narrow the chart — and the center total — to that subset.',
+  },
+  countries: {
+    title: 'Geographic Distribution', sheet: 'Geographic Distribution', slug: 'geographic-distribution',
+    subtitle: 'Suppliers from Preliminary Evaluation onward, per country',
+    note: 'Preliminary Evaluation onward',
+  },
+  strategyPotential: {
+    title: 'Strategy - High Potential Suppliers (Preliminary)', sheet: 'Strategy High Potential', slug: 'strategy-high-potential',
+    subtitle: 'Suppliers in Preliminary + Supplier Evaluation vs. 2026 need, per commodity',
+    note: STRATEGY_POTENTIAL_NOTE,
+  },
+  strategyInvestigate: {
+    title: 'Strategy - Suppliers Investigate to L4', sheet: 'Strategy Investigate L4', slug: 'strategy-investigate-to-l4',
+    subtitle: 'Suppliers achieved (L3) vs. 2026 need, per commodity',
+    note: STRATEGY_INVESTIGATE_NOTE,
+  },
+  eventStatus: {
+    title: 'Events by Status', sheet: 'Events by Status', slug: 'events-by-status',
+    subtitle: 'Scouting events in the period, per status',
+    note: 'Counts scouting events whose start date falls inside the Period filter above, grouped by status '
+      + '(Upcoming, Ongoing, Completed, Canceled). Filter by commodity to keep only events that evaluated at '
+      + 'least one supplier of that commodity.',
+  },
+  conversion: {
+    title: 'Conversion rate per event', sheet: 'Conversion per Event', slug: 'conversion-rate-per-event',
+    subtitle: 'Suppliers evaluated vs. included, per event',
+    note: 'Lists every non-canceled event in the Period filter above that evaluated at least one supplier: '
+      + 'Evaluated is every supplier entry recorded for the event, Included the subset marked as such, and the '
+      + 'conversion % (Included ÷ Evaluated) appears in the tooltip and axis label. Filter by commodity to count '
+      + "only that commodity's supplier entries within each event.",
+  },
+  buyerGroups: {
+    title: 'Summary by Buyer', sheet: 'Buyer by Stage', slug: 'summary-by-buyer',
+    subtitle: 'Suppliers onboarded in the period, per buyer within each stage',
+    note: 'Groups suppliers onboarded within the Period filter above by buyer, inside each tracker stage '
+      + '(Completed and Blacklisted included as their own stage). Suppliers with no buyer recorded are grouped '
+      + 'under "Unassigned". Filter by commodity to narrow every stage\'s buyers to that commodity; click a buyer '
+      + "to open that stage's list filtered to them.",
+  },
 };
 
 /**

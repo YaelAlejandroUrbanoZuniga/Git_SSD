@@ -27,6 +27,7 @@ import { LoadingState } from '../components/LoadingState';
 import { PAGE_FETCH_DELAY_MS } from '../components/loadingDelays';
 import { KpiCard } from '../components/KpiCard';
 import { CardHeader } from '../components/CardHeader';
+import { InfoHint } from '../components/InfoHint';
 import { moduleIcons } from '../components/moduleIcons';
 import {
   REPORT_SECTIONS, describeScope,
@@ -512,12 +513,12 @@ function deriveStageData(p: PeriodData, f: CardFilters) {
     name: cfg.name,
     count: suppliers.filter(s => matchesSupplier({ s, stage: cfg.name }, f)).length,
     color: cfg.color,
-  })));
+  })), REPORT_SECTIONS.stages.note);
 }
 
 function deriveCommodityData(p: PeriodData, f: CardFilters) {
   return cardSection(p, f, countBy(p.suppliers.filter(x => matchesSupplier(x, f)), x => x.s.commodity)
-    .map(([name, value]) => ({ name, value, color: p.commodityColors.get(name) ?? BRAND_COLORS.sidebar })));
+    .map(([name, value]) => ({ name, value, color: p.commodityColors.get(name) ?? BRAND_COLORS.sidebar })), REPORT_SECTIONS.commodities.note);
 }
 
 /**
@@ -530,13 +531,12 @@ function deriveCommodityData(p: PeriodData, f: CardFilters) {
 const GEO_EXCLUDED_STAGES = new Set(['Scouting Event', 'Parking Lot', 'Blacklisted']);
 const GEO_ALLOWED_STAGES: string[] = TRACKER_STAGE_CONFIG.map(cfg => cfg.name).filter(name => !GEO_EXCLUDED_STAGES.has(name));
 const NOT_SPECIFIED_COUNTRY = 'Not specified';
-const GEO_SCOPE_NOTE = 'Preliminary Evaluation onward';
 
 function deriveCountryData(p: PeriodData, f: CardFilters) {
   const inScope = p.suppliers.filter(x => GEO_ALLOWED_STAGES.includes(x.stage));
   return cardSection(p, f, countBy(inScope.filter(x => matchesSupplier(x, f)), x => (
     isUnassigned(x.s.country) ? NOT_SPECIFIED_COUNTRY : x.s.country
-  )).map(([name, count]) => ({ name, count })), GEO_SCOPE_NOTE);
+  )).map(([name, count]) => ({ name, count })), REPORT_SECTIONS.countries.note);
 }
 
 /**
@@ -558,7 +558,7 @@ function deriveEventStatusData(p: PeriodData, f: CardFilters) {
     { name: 'Ongoing', value: evts.filter(e => e.status === 'Ongoing').length, color: ACCENT_COLORS.info },
     { name: 'Completed', value: evts.filter(e => e.status === 'Completed').length, color: '#6ABF4B' },
     { name: 'Canceled', value: evts.filter(e => e.status === 'Canceled').length, color: '#000000' },
-  ]);
+  ], REPORT_SECTIONS.eventStatus.note);
 }
 
 /**
@@ -576,7 +576,7 @@ function deriveConversionData(p: PeriodData, f: CardFilters) {
       const included = entries.filter(e => e.result === 'Included').length;
       return { name: evt.name, evaluated, included, pct: evaluated > 0 ? Math.round((included / evaluated) * 100) : 0 };
     })
-    .filter(c => c.evaluated > 0));
+    .filter(c => c.evaluated > 0), REPORT_SECTIONS.conversion.note);
 }
 
 /** Same buckets as `deriveStageData` — just bucketed by buyer within each stage instead of collapsed to a count. */
@@ -592,25 +592,8 @@ function deriveBuyerStageGroups(p: PeriodData, f: CardFilters) {
       .map(([buyer, count]) => ({ buyer, count }))
       .sort((a, b) => b.count - a.count || a.buyer.localeCompare(b.buyer));
     return { stage: cfg.name, color: cfg.color, total: matching.length, rows };
-  }));
+  }), REPORT_SECTIONS.buyerGroups.note);
 }
-
-/** The exports' caveat for the High Potential card — its on-screen caption, minus "above". */
-const POTENTIAL_NOTE = 'Progress = suppliers currently in Preliminary Evaluation or Supplier Evaluation for the '
-  + 'commodity (blacklisted and every other stage excluded) ÷ its 2026 need: under 70% red, 70–99% amber, 100% or '
-  + 'more green (the bar stops at 100%; any surplus is shown as "+N over"). Remaining = need − that count. Only '
-  + 'commodities with a 2026 need are listed. This card is a current snapshot and ignores the Period filter. '
-  + `"${PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to those same `
-  + 'two stages — it is not a strategy target.';
-
-/** The exports' caveat for the Investigate-to-L4 card — its on-screen caption, minus "above". */
-const INVESTIGATE_NOTE = 'Progress = suppliers that achieved the KPI level for the commodity — Completed, or '
-  + 'Intelex Handoff with its L3 real date captured — ÷ its 2026 need: under 70% red, 70–99% amber, 100% or more '
-  + 'green (the bar stops at 100%; any surplus is shown as "+N over"). "In Intelex" is every supplier in Intelex '
-  + 'Handoff or Completed, shown as context only — it never drives the bar. Remaining = need − achieved. Only '
-  + 'commodities with a 2026 need are listed. This card is a current snapshot and ignores the Period filter. '
-  + `"${PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to the same `
-  + 'Intelex/Completed stages — it is not a strategy target.';
 
 /** Built by hand rather than via `cardSection`: that sentence opens with the Period, which neither card applies. */
 const STRATEGY_SCOPE_SUMMARY = 'All current suppliers (not narrowed by the Period filter) · No filters applied';
@@ -650,7 +633,7 @@ function derivePotentialProgressData(source: DashboardSource, entries: StrategyE
       total: pendingTotal, remaining: null, color: BRAND_COLORS.sidebar,
     }, ...commodityRows]
     : commodityRows;
-  return { rows, scope: { filters: [], summary: STRATEGY_SCOPE_SUMMARY, note: POTENTIAL_NOTE } };
+  return { rows, scope: { filters: [], summary: STRATEGY_SCOPE_SUMMARY, note: REPORT_SECTIONS.strategyPotential.note } };
 }
 
 /**
@@ -694,7 +677,7 @@ function deriveInvestigateProgressData(source: DashboardSource, entries: Strateg
       remaining: null, color: BRAND_COLORS.sidebar,
     }, ...commodityRows]
     : commodityRows;
-  return { rows, scope: { filters: [], summary: STRATEGY_SCOPE_SUMMARY, note: INVESTIGATE_NOTE } };
+  return { rows, scope: { filters: [], summary: STRATEGY_SCOPE_SUMMARY, note: REPORT_SECTIONS.strategyInvestigate.note } };
 }
 
 /** Axis label: `Castings · 2/3 (2026) · need 5 (2027)` (count/need), or a plain supplier count for the Pending-GSM row. */
@@ -1013,6 +996,10 @@ const cardHeaderStyle: React.CSSProperties = {
 // margin boxes centre alike and the controls line up with the title text.
 const cardControlsStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', marginBottom: 16,
+};
+/** One-line "what is counted vs. what it's compared against" under a card's `CardHeader` — the full methodology lives in that header's `InfoHint` instead. */
+const cardSubtitleStyle: React.CSSProperties = {
+  fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 16px',
 };
 
 export function Dashboard() {
@@ -1452,12 +1439,24 @@ export function Dashboard() {
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 16 }}>
-        <KpiCard icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers} sub="all statuses · onboarded in period" />
-        <KpiCard icon={faColumns} color={ACCENT_COLORS.purple} label="In Process" value={inTrackerActive} sub="active, excludes Completed and Blacklisted" />
+        <KpiCard
+          icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers}
+          sub="all statuses · onboarded in period"
+          hint="Every supplier — tracker, completed or blacklisted — with an onboarding date inside the Period filter above. Suppliers without a valid onboarding date are excluded here and counted in the note below the filter instead."
+        />
+        <KpiCard
+          icon={faColumns} color={ACCENT_COLORS.purple} label="In Process" value={inTrackerActive}
+          sub="active, excludes Completed and Blacklisted"
+          hint="Suppliers in the five working stages (Scouting Event through Intelex Handoff) onboarded within the Period filter above. Completed and Blacklisted are excluded — they have exited the active pipeline."
+        />
       </div>
 
-      <p style={{ fontSize: 12, fontWeight: 600, color: BRAND_COLORS.sidebar, margin: '0 0 8px' }}>
+      <p style={{ fontSize: 12, fontWeight: 600, color: BRAND_COLORS.sidebar, margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
         Current suppliers by stage (not affected by the period filter)
+        <InfoHint
+          label='About "Current suppliers by stage"'
+          text="A snapshot of every supplier at its current stage, taken right now — it ignores the Period filter above, so it always matches the stage counts on Tracker. Click a card to open that stage's list."
+        />
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 24 }}>
         {stageSnapshot.map(stage => (
@@ -1485,12 +1484,13 @@ export function Dashboard() {
         {/* Chart A - Suppliers by Stage - 60% */}
         <div style={{ ...cardStyle, flex: '0 0 60%' }}>
           <div style={cardHeaderStyle}>
-            <CardHeader icon={faFilter} iconColor={BRAND_COLORS.accentRed} title={REPORT_SECTIONS.stages.title} />
+            <CardHeader icon={faFilter} iconColor={BRAND_COLORS.accentRed} title={REPORT_SECTIONS.stages.title} hint={REPORT_SECTIONS.stages.note} />
             <div style={cardControlsStyle}>
               <CardFilterPanel fields={[commodityField]} value={stageFilters} onChange={setStageFilters} />
               {cardExport('stages')}
             </div>
           </div>
+          <p style={cardSubtitleStyle}>{REPORT_SECTIONS.stages.subtitle}</p>
           {hasStageData ? (
             <div style={{ width: '100%', height: 300 }}>
               <Bar
@@ -1521,13 +1521,14 @@ export function Dashboard() {
         {/* Chart B - Distribution by Commodity - 40% */}
         <div style={{ ...cardStyle, flex: 1 }}>
           <div style={cardHeaderStyle}>
-            <CardHeader icon={faChartPie} iconColor={ACCENT_COLORS.purple} title={REPORT_SECTIONS.commodities.title} />
+            <CardHeader icon={faChartPie} iconColor={ACCENT_COLORS.purple} title={REPORT_SECTIONS.commodities.title} hint={REPORT_SECTIONS.commodities.note} />
             <div style={cardControlsStyle}>
               <ChartTypeSelector options={['Donut', 'Bar']} active={chartBType} onChange={setChartBType} />
               <CardFilterPanel fields={[stageField, buyerField]} value={commodityFilters} onChange={setCommodityFilters} />
               {cardExport('commodities')}
             </div>
           </div>
+          <p style={cardSubtitleStyle}>{REPORT_SECTIONS.commodities.subtitle}</p>
           {!hasCommodityData ? <ChartEmpty height={300} filtered={activeFilterCount(commodityFilters) > 0} /> : chartBType === 'Donut' ? (
             <>
               {/* The chart is a canvas, so the donut's centre label has to be an
@@ -1618,13 +1619,14 @@ export function Dashboard() {
       {/* Section 3 - Geographic Distribution (full width) */}
       <div style={{ ...cardStyle, marginBottom: 24 }}>
         <div style={cardHeaderStyle}>
-          <CardHeader icon={faGlobe} iconColor={NEUTRAL_COLORS.textDark} title={REPORT_SECTIONS.countries.title} />
+          <CardHeader icon={faGlobe} iconColor={NEUTRAL_COLORS.textDark} title={REPORT_SECTIONS.countries.title} hint={REPORT_SECTIONS.countries.note} />
           <div style={cardControlsStyle}>
             <ChartTypeSelector options={['Bar', 'Table']} active={chartEType} onChange={setChartEType} />
             <CardFilterPanel fields={[countryStageField, commodityField, buyerField]} value={countryFilters} onChange={setCountryFilters} />
             {cardExport('countries')}
           </div>
         </div>
+        <p style={cardSubtitleStyle}>{REPORT_SECTIONS.countries.subtitle}</p>
         {!hasCountryData ? <ChartEmpty height={220} filtered={activeFilterCount(countryFilters) > 0} /> : chartEType === 'Bar' ? (
           <ScrollBox>
             <div style={{ width: '100%', height: barListHeight(countryData.length) }}>
@@ -1687,7 +1689,12 @@ export function Dashboard() {
       {/* Section 4a - Strategy - High Potential Suppliers (Preliminary) (full width) */}
       <div style={{ ...cardStyle, marginBottom: 24 }}>
         <div style={cardHeaderStyle}>
-          <CardHeader icon={faBullseye} iconColor={BRAND_COLORS.accentRed} title={REPORT_SECTIONS.strategyPotential.title} />
+          <CardHeader
+            icon={faBullseye}
+            iconColor={BRAND_COLORS.accentRed}
+            title={REPORT_SECTIONS.strategyPotential.title}
+            hint={[REPORT_SECTIONS.strategyPotential.note, 'This card is a current snapshot: it ignores the Period filter above, so it always matches the Strategy page.']}
+          />
           <div style={{ ...cardControlsStyle, gap: 12 }}>
             {[
               { label: 'Under 70%', color: NEED_BAND_COLORS.behind },
@@ -1706,11 +1713,7 @@ export function Dashboard() {
             {cardExport('strategyPotential')}
           </div>
         </div>
-        <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 16px' }}>
-          Counts suppliers in Preliminary Evaluation and Supplier Evaluation against the 2026 need: red under 70%, amber 70–99%, green at 100% or more (the bar stops at 100%; any surplus shows as "+N over").
-          "Left" is need minus that count. Only commodities with a 2026 need are listed; "{PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to those same two stages — it is not a strategy target.
-          This card is a current snapshot: it ignores the Period filter above, so it always matches the Strategy page.
-        </p>
+        <p style={cardSubtitleStyle}>{REPORT_SECTIONS.strategyPotential.subtitle}</p>
         {!hasPotentialData ? <ChartEmpty height={220} /> : (
           <ScrollBox>
             <div style={{ width: '100%', height: barListHeight(potentialProgressData.length, STRATEGY_ROW_PX) }}>
@@ -1787,7 +1790,12 @@ export function Dashboard() {
       {/* Section 4b - Strategy - Suppliers Investigate to L4 (full width) */}
       <div style={{ ...cardStyle, marginBottom: 24 }}>
         <div style={cardHeaderStyle}>
-          <CardHeader icon={faBullseye} iconColor={BRAND_COLORS.accentRed} title={REPORT_SECTIONS.strategyInvestigate.title} />
+          <CardHeader
+            icon={faBullseye}
+            iconColor={BRAND_COLORS.accentRed}
+            title={REPORT_SECTIONS.strategyInvestigate.title}
+            hint={[REPORT_SECTIONS.strategyInvestigate.note, 'This card is a current snapshot: it ignores the Period filter above, so it always matches the Strategy page.']}
+          />
           <div style={{ ...cardControlsStyle, gap: 12 }}>
             {[
               { label: 'Under 70%', color: NEED_BAND_COLORS.behind },
@@ -1806,11 +1814,7 @@ export function Dashboard() {
             {cardExport('strategyInvestigate')}
           </div>
         </div>
-        <p style={{ fontSize: 11, color: BRAND_COLORS.sidebar, margin: '-8px 0 16px' }}>
-          Lists suppliers in Intelex Handoff (Investigate to L4) and Completed; only those that closed L3 (L3 real date captured) or are Completed count as achieved: red under 70%, amber 70–99%, green at 100% or more (the bar stops at 100%; any surplus shows as "+N over").
-          "Left" is need minus achieved. Only commodities with a 2026 need are listed; "{PENDING_GSM_COMMODITY}" counts suppliers still awaiting a commodity from GSM, restricted to the same Intelex/Completed stages — it is not a strategy target.
-          This card is a current snapshot: it ignores the Period filter above, so it always matches the Strategy page.
-        </p>
+        <p style={cardSubtitleStyle}>{REPORT_SECTIONS.strategyInvestigate.subtitle}</p>
         {!hasInvestigateData ? <ChartEmpty height={220} /> : (
           <ScrollBox>
             <div style={{ width: '100%', height: barListHeight(investigateProgressData.length, STRATEGY_ROW_PX) }}>
@@ -1887,12 +1891,13 @@ export function Dashboard() {
         {/* Events by Status - 40% */}
         <div style={{ ...cardStyle, flex: '0 0 40%' }}>
           <div style={cardHeaderStyle}>
-            <CardHeader icon={faCalendarDay} iconColor={BRAND_COLORS.userBlock} title={REPORT_SECTIONS.eventStatus.title} />
+            <CardHeader icon={faCalendarDay} iconColor={BRAND_COLORS.userBlock} title={REPORT_SECTIONS.eventStatus.title} hint={REPORT_SECTIONS.eventStatus.note} />
             <div style={cardControlsStyle}>
               <CardFilterPanel fields={[eventCommodityField]} value={eventStatusFilters} onChange={setEventStatusFilters} />
               {cardExport('eventStatus')}
             </div>
           </div>
+          <p style={cardSubtitleStyle}>{REPORT_SECTIONS.eventStatus.subtitle}</p>
           {hasEventStatusData ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
               <div style={{ width: '55%', minWidth: 0, height: 180 }}>
@@ -1932,7 +1937,7 @@ export function Dashboard() {
         {/* Conversion per event - 60% */}
         <div style={{ ...cardStyle, flex: 1 }}>
           <div style={cardHeaderStyle}>
-            <CardHeader icon={faChartLine} iconColor={ACCENT_COLORS.info} title={REPORT_SECTIONS.conversion.title} />
+            <CardHeader icon={faChartLine} iconColor={ACCENT_COLORS.info} title={REPORT_SECTIONS.conversion.title} hint={REPORT_SECTIONS.conversion.note} />
             {/* HTML legend: it stays put while the bar list scrolls below it. */}
             <div style={{ ...cardControlsStyle, gap: 12 }}>
               {[{ label: 'Evaluated', color: BRAND_COLORS.sidebar }, { label: 'Included', color: '#6ABF4B' }].map(s => (
@@ -1945,6 +1950,7 @@ export function Dashboard() {
               {cardExport('conversion')}
             </div>
           </div>
+          <p style={cardSubtitleStyle}>{REPORT_SECTIONS.conversion.subtitle}</p>
           {hasConversionData ? (
             <ScrollBox>
               <div style={{ width: '100%', height: barListHeight(conversionData.length, 32) }}>
@@ -2001,12 +2007,13 @@ export function Dashboard() {
       {/* Section 6 - Summary by Buyer */}
       <div style={cardStyle}>
         <div style={cardHeaderStyle}>
-          <CardHeader icon={faUsers} iconColor={ACCENT_COLORS.pink} title={REPORT_SECTIONS.buyerGroups.title} />
+          <CardHeader icon={faUsers} iconColor={ACCENT_COLORS.pink} title={REPORT_SECTIONS.buyerGroups.title} hint={REPORT_SECTIONS.buyerGroups.note} />
           <div style={cardControlsStyle}>
             <CardFilterPanel fields={[commodityField]} value={buyerFilters} onChange={setBuyerFilters} />
             {cardExport('buyerGroups')}
           </div>
         </div>
+        <p style={cardSubtitleStyle}>{REPORT_SECTIONS.buyerGroups.subtitle}</p>
         {hasBuyerData ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {buyerStageGroups.map(group => {

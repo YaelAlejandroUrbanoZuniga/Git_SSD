@@ -904,9 +904,11 @@ writing a hex literal in a `style={{}}`:
 > `src/tokens/` (colors, typography, spacing, layout, motion, charts, icons) is
 > a second, additive token set copied verbatim from the Nexteer UI Kit v7
 > standard, along with the components that need it (`PageHeader`, `Card`,
-> `Button`, `useHover`, plus the updated `KpiCard`/`EmptyState`). No screen
-> currently consumes it — the one that did was retired — but the kit is kept
-> in place as the base for the next screen to adopt it. It is **not** a
+> `Button`, `useHover`, `InfoHint`, plus the updated `KpiCard`/`EmptyState`). No
+> screen currently consumes it directly — the one that did was retired — but
+> `KpiCard`/`CardHeader` (both screen-level) render `InfoHint` internally, so
+> the kit now reaches every screen through that one door. The kit is kept in
+> place as the base for the next screen to adopt it directly. It is **not** a
 > replacement for `designTokens.ts`, and the two coexist deliberately; see
 > `UI_STANDARD.md`
 > (shipped alongside the kit) before extending either one.
@@ -1182,14 +1184,18 @@ label. A 4px left border in the same `color` prop (no separate prop) marks the c
 with the card's left padding reduced from 20px to 16px so content doesn't shift; the
 card's own `borderRadius: 8` already clips the stripe's top/bottom-left corners, so no
 extra markup is needed. KPI cards in the same row must use visually distinct `color`
-values — a repeated colour defeats the stripe's purpose as a quick identifier.
+values — a repeated colour defeats the stripe's purpose as a quick identifier. An
+optional `hint` (string or string[]) renders an `InfoHint` right after the label, for
+the KPI's full methodology — `KpiCard` wraps it in a `stopPropagation` span so clicking
+or keyboard-activating the hint never fires the card's own `onClick` (e.g. a stage
+navigation) underneath it.
 
 ```tsx
-<KpiCard icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers} sub="registered in the system" />
+<KpiCard icon={faBuilding} color="#02B3E1" label="Total Suppliers" value={totalSuppliers} sub="registered in the system" hint="Every supplier with an onboarding date inside the Period filter above." />
 ```
 
 **`CardHeader`** — shared title row for Home's info cards, also reused for the
-6 section headers on Visuals (`Dashboard.tsx`): an icon (14px, `iconColor`) next
+8 section headers on Visuals (`Dashboard.tsx`): an icon (14px, `iconColor`) next
 to the `<h2>` title with an 8px gap, and an optional trailing `action` link
 (`{ label, onClick }`) for cards that need a "View all →" affordance. Only the header
 is shared; each card's body markup stays inline since it differs per card. On
@@ -1198,7 +1204,33 @@ Visuals, every card's header is a `cardHeaderStyle` flex row: `CardHeader`, then
 any) and its compact filter trigger. `CardHeader` supplies its own `marginBottom`; the
 controls group sets the same one, so both margin boxes centre alike and the controls
 line up with the title. The row wraps only as a fallback on a very narrow card. The
-controls then drop below the title, still right-aligned.
+controls then drop below the title, still right-aligned. An optional `hint` (string or
+string[]) renders an `InfoHint` right after the title text, inside the `<h2>`.
+
+**`InfoHint`** ([src/components/InfoHint.tsx](src/components/InfoHint.tsx)) — a small
+Font Awesome "i" (`actionIcons.info`) trigger that opens a popover with a chart/card's
+full methodology, so the one-line subtitle under a title never has to carry it. Opens
+on click **or** hover, and closes only on an outside click, Escape, or focus leaving the
+component (never on mouse-leave, so moving the pointer from the icon down into the
+popover doesn't dismiss it). Two interaction details worth knowing before touching it:
+
+- **Click never toggles.** A real click first fires `mouseenter` (the pointer has to
+  arrive before it can press), which already opens the popover — a toggling click
+  handler would immediately close what hover just opened, reading as a flicker. `onClick`
+  always calls `setOpen(true)`; the only ways to close are outside-click, Escape and blur.
+- **Escape re-focuses the trigger** (so a keyboard user doesn't lose their place), and
+  that `.focus()` call would normally re-open the popover via the component's own
+  `onFocus` handler. A one-shot `suppressNextFocusOpen` ref, set right before the
+  programmatic focus and cleared by the next `onFocus`, breaks that loop.
+
+It is built on `src/tokens/` (`colors`, `typography`, `spacing`, `useHover`) rather than
+`constants/designTokens.ts` — see "Design tokens" above. `KpiCard` and `CardHeader` both
+take an optional `hint` prop that renders one inline; most call sites reach it that way
+rather than importing `InfoHint` directly.
+
+```tsx
+<InfoHint text="Full methodology paragraph(s) — a string, or string[] for several paragraphs." label='About "Card Title"' />
+```
 
 ```tsx
 <CardHeader icon={faGaugeHigh} iconColor={BRAND_COLORS.accentRed} title="SLA Overview" action={{ label: 'View Tracker →', onClick: () => navigate('/tracker') }} />
@@ -1715,8 +1747,13 @@ Translation notes for anyone editing these charts:
   react-chartjs-2 only applies the `plugins` prop when a chart is constructed. Each
   card's header carries an HTML legend of the three bands plus the dashed Pending GSM
   chip. Neither card has a card filter, and both **ignore the Period** (see "Period
-  filter on Visuals"). The caption under each title explains that card's measure, the
-  bands, the Pending GSM row and the snapshot scope.
+  filter on Visuals"). The one-line subtitle under the legend names what's counted vs.
+  the 2026 need (`REPORT_SECTIONS.strategyPotential.subtitle` /
+  `.strategyInvestigate.subtitle`); the card's measure, the bands, the Pending GSM row
+  and the snapshot scope are the full methodology in that header's `InfoHint`
+  (`REPORT_SECTIONS.<key>.note`, plus the snapshot-scope sentence appended inline) — see
+  "Report export on Visuals" below for why that text is the same string the PDF/Excel
+  notes print.
   **Clicking a `target` row's bar** (`onClick`/`onHover` in the chart's `options`,
   resolved from the clicked element's index into that card's own progress-data array,
   the same index Chart.js's `index`-mode hover already tracks, via the shared
@@ -1895,16 +1932,24 @@ unless that card is filtered.
 With no card filters it reads `Period: … · No filters applied`. The report carries all of
 them in `report.scopes`, and both writers print the sentence at the head of each section.
 A report whose cards carry different filters is therefore unambiguous sheet by sheet and
-page by page. Both Strategy cards' scopes also carry a note explaining that card's own
-measure and that it ignores the Period (`POTENTIAL_NOTE` / `INVESTIGATE_NOTE`,
-`pages/Dashboard.tsx`). Geographic Distribution's scope carries its own note too —
-"Preliminary Evaluation onward" — naming the stage restriction described in "Geographic
-Distribution's stage restriction" below. The report-level Period and generation date
-stay on the Summary sheet / cover page as before.
+page by page. **Every card's scope carries a `note`** — its full methodology — and every
+`derive*` function passes it as `cardSection(p, f, rows, REPORT_SECTIONS.<key>.note)`
+(the two Strategy cards build their `scope` by hand instead of via `cardSection`, since
+their summary sentence has no Period, but they read the same `REPORT_SECTIONS.<key>.note`
+constant). Geographic Distribution's note is still the short
+"Preliminary Evaluation onward" caveat it always was — naming the stage restriction
+described in "Geographic Distribution's stage restriction" below — its one-line subtitle
+now carries the fuller "what/compared" framing instead. The report-level Period and
+generation date stay on the Summary sheet / cover page as before.
 
-`utils/visualsReport.ts` has no library imports. It holds the shared types,
-`describeScope`, `REPORT_SECTIONS` (per section: card title, which is also the PDF
-heading; Excel sheet name; filename slug), the filenames, the "Generated" stamp and
+`utils/visualsReport.ts` has no library imports (it does import the plain
+`PENDING_GSM_COMMODITY` string constant from `constants/catalogs.ts`). It holds the
+shared types, `describeScope`, `REPORT_SECTIONS` (per section: card title, which is also
+the PDF heading; Excel sheet name; filename slug; **`subtitle`**, the one-line "what's
+counted vs. what it's compared against" shown under the title on screen; **`note`**, the
+full methodology — shown in that card's `InfoHint` popover *and* passed as its
+`SectionScope.note`, so the on-screen text and the exported one are the same string and
+can't drift apart), the filenames, the "Generated" stamp and
 `downloadBlob`. The card headers read their titles from `REPORT_SECTIONS` too, so a
 title can't drift between the screen and the files.
 
@@ -2094,12 +2139,14 @@ Blacklisted — sub "active, excludes Completed and Blacklisted"). `activeTracke
 already the right set without extra filtering, because `source.tracker`
 (`getTrackerSuppliers`) only ever holds suppliers in those five working stages;
 Completed and Blacklisted suppliers live in their own `source.completed` /
-`source.blacklisted` arrays and never reach it.
+`source.blacklisted` arrays and never reach it. Both cards also carry a `hint` (their
+full methodology, an `InfoHint` popover next to the label — see "Design tokens" above).
 
 The second row has one `KpiCard` per `TRACKER_STAGE_CONFIG` entry (Scouting Event,
 Parking Lot, Preliminary Evaluation, Supplier Evaluation, Intelex Handoff, Completed,
 Blacklisted), labelled "Current suppliers by stage (not affected by the period
-filter)". `buildStageSnapshot(source)` (`pages/Dashboard.tsx`) counts each stage
+filter)" — that caption carries its own `InfoHint` (click behaviour, snapshot scope)
+rather than one on each of the seven small cards. `buildStageSnapshot(source)` (`pages/Dashboard.tsx`) counts each stage
 straight off the raw, unfiltered fetch — a current snapshot, the same convention the
 two Strategy cards use (see point 5 above) — so changing the Period never changes this
 row, and the seven counts always add up to every current supplier
@@ -2163,10 +2210,13 @@ filters on top of that base set.
   (trims, so whitespace-only counts as blank too). This only changes the
   display grouping key inside `deriveCountryData`; `s.country` itself is never
   rewritten.
-- **The export scope carries a note** — `cardSection(..., 'Preliminary
-  Evaluation onward')` — so the Excel/PDF filter sentence for this card's sheet
-  prints that restriction the same way either Strategy sheet prints its own
-  Period-independence note (see "Report export on Visuals").
+- **The export scope carries a note** — `cardSection(..., REPORT_SECTIONS.countries.note)`
+  (`'Preliminary Evaluation onward'`) — so the Excel/PDF filter sentence for this card's
+  sheet prints that restriction the same way either Strategy sheet prints its own
+  Period-independence note (see "Report export on Visuals"); the card's `InfoHint`
+  (via its `CardHeader`) shows the same string on screen, and its one-line subtitle
+  ("Suppliers from Preliminary Evaluation onward, per country") states the restriction
+  up front.
 - Cross-check: with no filters, the card's total equals "Suppliers by Stage"'s
   Preliminary + Supplier Evaluation + Intelex Handoff + Completed counts for the
   same period.
@@ -2266,7 +2316,10 @@ charts** — visualizations live in the Visuals module, not here.
   Tab styling is 13px/600, `#808285` inactive → `#DC0202` with a 2px `#DC0202` bottom
   border when active (transparent border otherwise), on a `#E0E0E0` baseline.
 
-**Suppliers per stage — the commodity × stage matrix.** This mirrors the Excel matrix
+**Suppliers per stage — the commodity × stage matrix.** The tab's one-line subtitle
+("Active suppliers per commodity and stage, vs. &lt;from date&gt;") carries an `InfoHint`
+with the full explanation — the delta convention, the Intelex sub-level breakdown and the
+click-to-filter behaviour below — rather than stating all of that inline. This mirrors the Excel matrix
 the GSM team already keeps: one **row per commodity** (every commodity present in either
 snapshot, sorted alphabetically), one **column per working stage** in the canonical
 `TRACKER_STAGE_CONFIG` order (Scouting Event → Intelex Handoff; `TERMINAL_STAGE_CONFIG`

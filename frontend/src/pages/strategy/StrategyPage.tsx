@@ -17,6 +17,7 @@ import { LoadingState } from '../../components/LoadingState';
 import { PAGE_FETCH_DELAY_MS } from '../../components/loadingDelays';
 import { EmptyState } from '../../components/EmptyState';
 import { KpiCard } from '../../components/KpiCard';
+import { InfoHint } from '../../components/InfoHint';
 import { moduleIcons } from '../../components/moduleIcons';
 import { ACCENT_COLORS, BRAND_COLORS, NEUTRAL_COLORS } from '../../constants/designTokens';
 
@@ -541,13 +542,22 @@ export function StrategyPage() {
       {/* KPI row */}
       <div className="flex" style={{ gap: 16, marginBottom: 24 }}>
         <div style={{ flex: 1 }}>
-          <KpiCard label="Total Strategy Needs (2026)" value={totalNeeds} icon={faBullseye} color={BRAND_COLORS.accentRed} />
+          <KpiCard
+            label="Total Strategy Needs (2026)" value={totalNeeds} icon={faBullseye} color={BRAND_COLORS.accentRed}
+            hint="Sum of every commodity's 2026 strategy need, as defined below — not how many suppliers exist yet."
+          />
         </div>
         <div style={{ flex: 1 }}>
-          <KpiCard label="Commodities Defined" value={commoditiesDefined} icon={faLayerGroup} color="#02B3E1" />
+          <KpiCard
+            label="Commodities Defined" value={commoditiesDefined} icon={faLayerGroup} color="#02B3E1"
+            hint="Commodities in the C_Commodity catalog that have a 2026 strategy need greater than 0."
+          />
         </div>
         <div style={{ flex: 1 }}>
-          <KpiCard label="Commodities Remaining" value={commoditiesRemaining} icon={faHourglassHalf} color="#D4A017" />
+          <KpiCard
+            label="Commodities Remaining" value={commoditiesRemaining} icon={faHourglassHalf} color="#D4A017"
+            hint="Commodities whose Total (every supplier currently in the pipeline, Completed included) is still short of their 2026 need."
+          />
         </div>
       </div>
 
@@ -569,9 +579,12 @@ export function StrategyPage() {
       </div>
 
       {/* Main table */}
-      <p style={{ fontSize: 12, color: BRAND_COLORS.sidebar, margin: '0 0 10px' }}>
-        Total counts every supplier currently in the pipeline for the commodity, at any stage (Completed included, blacklisted excluded).
-        Remaining is the 2026 need minus that Total — suppliers count toward the need as soon as they are in the pipeline, not only once fully closed — and stays blank once the need is met.
+      <p style={{ fontSize: 12, color: BRAND_COLORS.sidebar, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
+        Suppliers in the pipeline per commodity, vs. the 2026 need
+        <InfoHint
+          label="About this table"
+          text="Total counts every supplier currently in the pipeline for the commodity, at any stage (Completed included, blacklisted excluded). Remaining is the 2026 need minus that Total — suppliers count toward the need as soon as they are in the pipeline, not only once fully closed — and stays blank once the need is met."
+        />
       </p>
       <div className="bg-white" style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>

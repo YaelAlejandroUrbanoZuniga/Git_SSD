@@ -115,8 +115,8 @@ response is to re-sync the row rather than to explain a gate.
 Every supplier **list** call returns `SupplierListItem` (or
 `BlacklistedSupplierListItem` / `CompletedSupplierListItem`), not
 `TrackerSupplier`. That covers `getSuppliers`, `getTrackerSuppliers` (both
-services), `getBlacklistedSuppliers`, `getCompletedSuppliers`,
-`getIntelexPhaseSuppliers` and `getCommodityDrilldown`. The list type is the
+services), `getBlacklistedSuppliers`, `getCompletedSuppliers` and
+`getIntelexPhaseSuppliers`. The list type is the
 full type minus `SupplierListOmittedField`, which `src/types/index.ts` defines:
 notes, history, documents, parts, `prelim_parts`, the commercial profile, and
 most of the company/technical profile. The backend leaves those out of list
@@ -975,9 +975,10 @@ writing a hex literal in a `style={{}}`:
 
 > `src/tokens/` (colors, typography, spacing, layout, motion, charts, icons) is
 > a second, additive token set copied verbatim from the Nexteer UI Kit v7
-> standard, along with the components that need it (`PageHeader`, `Card`,
-> `Button`, `useHover`, `InfoHint`, plus the updated `KpiCard`/`EmptyState`). No
-> screen currently consumes it directly — the one that did was retired — but
+> standard, along with the components that need it (`Card`, `Button`,
+> `useHover`, `InfoHint`, plus the updated `KpiCard`/`EmptyState`). No
+> screen currently consumes it directly — the one that did (`PageHeader`) was
+> retired, and the now-unused component removed — but
 > `KpiCard`/`CardHeader` (both screen-level) render `InfoHint` internally, so
 > the kit now reaches every screen through that one door. The kit is kept in
 > place as the base for the next screen to adopt it directly. It is **not** a
@@ -2190,7 +2191,7 @@ Data flow:
    `strategyNeed2027`, `remainingNeed(need, count)`, `needBand(need, count)`,
    `isHighPotentialSupplier`, `isInIntelexPipeline`, and `isAchievedSupplier` — the
    last of these is also what `pages/strategy/StrategyPage.tsx`'s own Achieved column
-   and `getStrategyOverview` use, so that one figure agrees everywhere). **Neither
+   uses, so that one figure agrees everywhere). **Neither
    card's Remaining equals StrategyPage's Remaining column** any more — Strategy's own
    Remaining is still measured against the *whole* pipeline at any stage (`total`),
    while Card 1 only counts two stages and Card 2 only counts the achieved subset;

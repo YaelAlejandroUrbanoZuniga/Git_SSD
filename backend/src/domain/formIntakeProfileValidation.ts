@@ -46,7 +46,6 @@ export const PROFILE_FAILURE_THRESHOLD = 0.5;
  * is a non-answer, not a failure, and it can neither be counted as invalid nor
  * inflate the denominator.
  */
-export const PROFILE_RATIO_DENOMINATOR = 'answered fields (post-compact), not the full field catalog';
 
 /** SQL Server `Int`. A value past this cannot be stored, whatever it means. */
 const INT32_MAX = 2_147_483_647;

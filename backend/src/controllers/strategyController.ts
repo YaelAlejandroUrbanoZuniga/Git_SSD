@@ -70,20 +70,6 @@ export function strategyController(deps: Deps) {
     }
   };
 
-  const updateEntry: RequestHandler = async (req, res, next) => {
-    try {
-      const { strategyNeeds } = needsSchema.parse(req.body);
-      const actor = req.user ?? DEMO_USER;
-      res.json(
-        await strategyService.updateStrategyEntry(
-          deps.prisma, req.params.id, strategyNeeds, actor,
-        ),
-      );
-    } catch (err) {
-      next(err);
-    }
-  };
-
   const upsertEntryByCommodity: RequestHandler = async (req, res, next) => {
     try {
       const { strategyNeeds } = needsSchema.parse(req.body);
@@ -93,22 +79,6 @@ export function strategyController(deps: Deps) {
           deps.prisma, req.params.commodity, strategyNeeds, actor,
         ),
       );
-    } catch (err) {
-      next(err);
-    }
-  };
-
-  const overview: RequestHandler = async (_req, res, next) => {
-    try {
-      res.json(await strategyService.getStrategyOverview(deps.prisma));
-    } catch (err) {
-      next(err);
-    }
-  };
-
-  const drilldown: RequestHandler = async (req, res, next) => {
-    try {
-      res.json(await strategyService.getCommodityDrilldown(deps.prisma, req.params.commodity));
     } catch (err) {
       next(err);
     }
@@ -157,5 +127,5 @@ export function strategyController(deps: Deps) {
     }
   };
 
-  return { entries, updateEntry, upsertEntryByCommodity, overview, drilldown, mrlList, mrlCreate, mrlUpdate, mrlRemove };
+  return { entries, upsertEntryByCommodity, mrlList, mrlCreate, mrlUpdate, mrlRemove };
 }

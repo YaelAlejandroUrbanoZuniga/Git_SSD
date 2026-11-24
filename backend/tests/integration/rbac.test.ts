@@ -136,21 +136,4 @@ describe('role-based access control', () => {
     expect(res.status).toBe(403);
   });
 
-  it('allows every operational role (200) on /api/home/summary', async () => {
-    for (const u of [sde, pm, buyer, ssd]) {
-      const res = await request(app).get('/api/home/summary').set('Authorization', bearer(u));
-      expect(res.status).toBe(200);
-    }
-  });
-
-  it('home summary never leaks individual supplier identity fields', async () => {
-    const res = await request(app)
-      .get('/api/home/summary')
-      .set('Authorization', bearer(sde));
-    expect(res.status).toBe(200);
-    const keys = Object.keys(res.body);
-    expect(keys.sort()).toEqual(
-      ['stageCounts', 'topCommodities', 'totalActive', 'totalCompleted', 'totalBlacklisted', 'upcomingEvents'].sort(),
-    );
-  });
 });

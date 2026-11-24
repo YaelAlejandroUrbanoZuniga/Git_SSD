@@ -104,10 +104,11 @@ export function deriveIntelexLevelAsOf(
 //   • monitoring  — L2, L3, L4 ("Ready for use – monitoring"): a buyer can
 //     already use the supplier from L2 on, and it is followed for about a
 //     year until L4 and stays editable.
-// This is deliberately independent of `STRATEGY_ACHIEVED_LEVEL` (L3, in
-// `strategyRules.ts`): that constant drives only the Strategy KPI criterion,
-// never phase membership — a supplier can be "ready for use" (L2) before the
-// commodity's strategy KPI is met (L3).
+// This is deliberately independent of the Strategy KPI criterion (L3, see the
+// frontend's `utils/strategy-helpers.ts` — the backend no longer computes this
+// itself, see backend/README.md §2.2b): that criterion never gates phase
+// membership — a supplier can be "ready for use" (L2) before the commodity's
+// strategy KPI is met (L3).
 // A supplier in monitoring is still in the Intelex Handoff STAGE — the phase is
 // a view over `currentLevel`, never a stage of its own, so stage counts don't move.
 // Mirrored in `frontend/src/constants/intelex-levels.ts`.
@@ -121,8 +122,8 @@ export const INTELEX_FINAL_LEVEL = INTELEX_LEVEL_SEQUENCE[INTELEX_LEVEL_SEQUENCE
 /**
  * The level from which a buyer can already use the supplier, and from which
  * the monitoring phase starts — the single place to change if that threshold
- * moves. Never read `STRATEGY_ACHIEVED_LEVEL` here: the two concepts are
- * independent (see the phases comment above).
+ * moves. The Strategy KPI criterion is a separate concept (see the phases
+ * comment above) and is never read here.
  */
 export const MONITORING_START_LEVEL = 'L2';
 

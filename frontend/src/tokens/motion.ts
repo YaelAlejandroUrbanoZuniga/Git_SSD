@@ -37,32 +37,5 @@ export const transitions = {
   mainShift: `margin-left ${duration.slow}ms ${easing.enter}`,
 } as const;
 
-/** Animation classes defined in styles/global.css. Applied with className. */
-export const animationClass = {
-  modalOverlay: 'modal-overlay',
-  modalPanel: 'modal-panel',
-  toast: 'toast-item',
-  pageFade: 'page-fade',
-  /** Add to any element that is leaving (modal, toast). */
-  closing: 'is-closing',
-  loadingRing: 'loading-ring',
-  /** Gentle opacity pulse for something that needs attention (e.g. an "Overdue" badge). */
-  attentionPulse: 'attention-pulse',
-} as const;
-
 /** How long a closing modal/toast stays mounted. MUST match `.is-closing` in global.css. */
 export const EXIT_MS = duration.medium;
-
-/**
- * Loading delays — a cascade, not three random numbers (UI_STANDARD.md §6.16).
- * A loader that appears for 80ms is a flicker, not feedback.
- */
-export const loadingDelay = {
-  /** Suspense fallback of a lazy route. */
-  route: 350,
-  /** A page's own initial fetch — sits on top of the route fallback, so a
-   *  navigation never shows two spinners back to back. */
-  pageFetch: 100,
-  /** A section reloading inside a page that is already visible. Default. */
-  section: 400,
-} as const;

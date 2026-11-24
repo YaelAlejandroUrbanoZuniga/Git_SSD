@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { COMMODITIES, todayISO } from '../domain/constants';
 import { NotFoundError, ValidationError } from '../domain/errors';
-import { isAchievedSupplier } from '../domain/strategyRules';
-import { supplierListInclude, toSupplierListDTO } from '../mappers/supplierMapper';
 import { notifyTeam, summarizeChangedFields } from './notificationsService';
 import type { AuthUser } from '../middleware/auth';
 
@@ -104,39 +102,10 @@ async function notifyStrategySaved(
   }
 }
 
-/** Inline edit of strategy needs for one entry. */
-export async function updateStrategyEntry(
-  prisma: PrismaClient,
-  id: string,
-  needs: StrategyNeedsPatch,
-  actor: AuthUser,
-) {
-  const existing = await prisma.strategyEntry.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError(`Strategy entry ${id} not found`);
-
-  assertValidNeeds(needs);
-
-  const row = await prisma.strategyEntry.update({
-    where: { id },
-    data: {
-      ...needsUpdateData(needs),
-      createdBy: actor.displayName,
-      updatedAt: todayISO(),
-    },
-    include: { commodity: true },
-  });
-
-  await notifyStrategySaved(
-    prisma, row.commodity.name, describeNeeds(needs), actor, 'updateStrategyEntry',
-  );
-
-  return toStrategyEntryDTO(row);
-}
-
 /**
- * Upsert strategy needs by commodity name. Unlike `updateStrategyEntry`, this can
- * create the entry for a commodity that has never had a need defined — the frontend
- * drilldown editor addresses entries by commodity, not by a (possibly absent) id.
+ * Upsert strategy needs by commodity name — creates the entry for a commodity
+ * that has never had a need defined, since the frontend addresses entries by
+ * commodity, not by a (possibly absent) id.
  */
 export async function upsertStrategyEntryByCommodity(
   prisma: PrismaClient,
@@ -179,75 +148,4 @@ export async function upsertStrategyEntryByCommodity(
   );
 
   return toStrategyEntryDTO(row);
-}
-
-/**
- * Commodity overview (CommodityStrategyRow[]); mirrors the StrategyPage.tsx algorithm.
- */
-export async function getStrategyOverview(prisma: PrismaClient) {
-  const [entries, suppliers] = await Promise.all([
-    prisma.strategyEntry.findMany({ include: { commodity: true } }),
-    prisma.supplier.findMany({
-      where: { status: { is: { name: { in: ['ACTIVE', 'COMPLETED'] } } } },
-      include: { commodity: true, stage: true, intelexData: true },
-    }),
-  ]);
-
-  return COMMODITIES.map(commodity => {
-    const entry = entries.find(e => e.commodity.name === commodity);
-    const inCommodity = suppliers.filter(s => s.commodity.name === commodity);
-
-    const stageGroups = new Map<string, number[]>();
-    for (const s of inCommodity) {
-      const arr = stageGroups.get(s.stage.name) ?? [];
-      arr.push(s.daysInStage);
-      stageGroups.set(s.stage.name, arr);
-    }
-    const stages = [...stageGroups.entries()].map(([stageName, days]) => ({
-      stageName,
-      count: days.length,
-      avgDaysInStage: Math.round(days.reduce((a, b) => a + b, 0) / days.length),
-    }));
-
-    const reserved = inCommodity.filter(s => s.stage.name === 'Parking Lot').length;
-    const achieved = inCommodity.filter(
-      s => isAchievedSupplier(s.stage.name, s.intelexData?.currentLevel),
-    ).length;
-    const total = inCommodity.length;
-    const inProgress = total - reserved - achieved;
-    const need = entry?.needs2026 ?? 0;
-
-    return {
-      commodity,
-      strategyNeeds2026: need,
-      strategyNeeds2027: entry?.needs2027 ?? 0,
-      totalInTracker: total,
-      reserved,
-      inProgress,
-      achieved,
-      remaining: need > 0 ? Math.max(0, need - achieved) : 0,
-      stages,
-      entryId: entry?.id ?? null,
-      updatedAt: entry?.updatedAt ?? null,
-    };
-  });
-}
-
-/** Drilldown: overview row + the suppliers behind it. */
-export async function getCommodityDrilldown(prisma: PrismaClient, commodity: string) {
-  if (!COMMODITIES.includes(commodity as (typeof COMMODITIES)[number])) {
-    throw new NotFoundError(`Unknown commodity: ${commodity}`);
-  }
-  const overview = await getStrategyOverview(prisma);
-  const row = overview.find(r => r.commodity === commodity);
-  const suppliers = await prisma.supplier.findMany({
-    where: {
-      status: { is: { name: { in: ['ACTIVE', 'COMPLETED'] } } },
-      commodity: { is: { name: commodity } },
-    },
-    include: supplierListInclude,
-    orderBy: { folio: 'asc' },
-  });
-  // List DTO (no notes/history/documents/parts), like every other supplier list.
-  return { ...row, suppliers: suppliers.map(toSupplierListDTO) };
 }

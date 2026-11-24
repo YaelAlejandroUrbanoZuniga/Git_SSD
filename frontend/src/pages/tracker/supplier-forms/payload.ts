@@ -1,5 +1,4 @@
 import { EMPLOYEE_RANGES } from '../../../constants/catalogs';
-import type { CreateSupplierInput } from '../../../services/suppliersService';
 
 const OTHER = 'Other';
 
@@ -7,24 +6,12 @@ const OTHER = 'Other';
 // `profile` (PATCH /suppliers/:id → satellite tables), and `unmapped` (no column →
 // saved as a note). Full unmapped list: backend/README.md §"Formularios A/B".
 
-export interface FormPayload {
-  core: CreateSupplierInput;
-  profile: Record<string, unknown>;
-  /** Question label → answer, for questions with no column. */
-  unmapped: Record<string, string>;
-}
-
 /** Drops empty/blank entries so a PATCH never overwrites a column with "". */
 export function compact(obj: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(obj).filter(([, v]) =>
       v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)),
   );
-}
-
-/** Multi-selects are stored as one delimited string (the columns are NVarChar). */
-export function joinList(values: string[]): string {
-  return values.join(', ');
 }
 
 /**

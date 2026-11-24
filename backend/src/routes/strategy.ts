@@ -10,10 +10,7 @@ export function createStrategyRouter(deps: Deps): Router {
   const write = requireRole(...OPERATIONAL_WRITE_ROLES);
 
   router.get('/entries', controller.entries);
-  router.patch('/entries/:id', write, controller.updateEntry); // inline edit of needs
   router.patch('/entries/by-commodity/:commodity', write, controller.upsertEntryByCommodity); // upsert needs by commodity
-  router.get('/overview', controller.overview);         // CommodityStrategyRow[]
-  router.get('/commodity/:commodity', controller.drilldown);
 
   router.get('/mrl', controller.mrlList);
   router.post('/mrl', write, controller.mrlCreate);

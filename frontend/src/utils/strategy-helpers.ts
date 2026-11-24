@@ -21,7 +21,8 @@ export function strategyNeed2027(entry: StrategyEntry | undefined): number | nul
  * THE level a supplier must close in Intelex to count as "achieved" against a
  * commodity's strategy need — the single point to change if the business
  * criterion moves to another level (today L3: L4 takes roughly a year and
- * isn't expected). Mirrored in the backend's `domain/strategyRules.ts`.
+ * isn't expected). This criterion is computed client-side only — the backend
+ * has no equivalent endpoint (see backend/README.md §2.2b).
  */
 export const STRATEGY_ACHIEVED_LEVEL = 'L3';
 
@@ -34,7 +35,7 @@ const STRATEGY_ACHIEVED_INDEX = INTELEX_HANDOFF_LEVELS.indexOf(STRATEGY_ACHIEVED
  * `STRATEGY_ACHIEVED_LEVEL` (L3). `currentLevel` already stops at the first
  * gap in the Real-date sequence, so an L3 Real date captured without the
  * earlier levels' (e.g. imported Excel data) does not count — Intelex Handoff
- * alone isn't enough either. Mirrors the backend's `domain/strategyRules.ts`.
+ * alone isn't enough either.
  */
 export function isAchievedSupplier(stage: string, currentLevel: IntelexLevel): boolean {
   if (stage === 'Completed') return true;

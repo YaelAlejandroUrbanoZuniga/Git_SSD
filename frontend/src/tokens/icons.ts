@@ -3,7 +3,7 @@ import {
   faPlus, faPen, faTrash, faEye, faDownload, faFilter, faMagnifyingGlass, faXmark,
   faArrowLeft, faStickyNote, faRotateRight, faCheck, faLock, faTriangleExclamation,
   faCircleCheck, faCircleInfo, faCircleXmark, faFileExcel, faFilePdf, faUser,
-  faUsersGear, faRightFromBracket, faBuilding, faSearchMinus, faCompass, faInbox,
+  faUsersGear, faRightFromBracket,
   faChevronLeft, faChevronRight, faChevronDown, faUpload, faCopy, faFloppyDisk,
   faArrowUp, faArrowDown, faBan, faHome,
 } from '@fortawesome/free-solid-svg-icons';
@@ -59,13 +59,4 @@ export const actionIcons = {
   expandSidebar: faChevronRight,
   sortAsc: faArrowUp,
   sortDesc: faArrowDown,
-} as const satisfies Record<string, IconDefinition>;
-
-/** Icons of the canonical empty / error situations. */
-export const stateIcons = {
-  noResults: faSearchMinus,
-  notFound: faCompass,
-  emptyChart: faInbox,
-  genericEntity: faBuilding,
-  error: faTriangleExclamation,
 } as const satisfies Record<string, IconDefinition>;

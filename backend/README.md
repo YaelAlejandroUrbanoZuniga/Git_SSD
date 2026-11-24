@@ -423,8 +423,8 @@ information, and SSD scheduling a B2B on the event's own morning is normal.
 
 ### 2.0c Supplier lists vs. detail — two payloads
 
-Every supplier **list** read (`listByStage`, `listSuppliers` / `listByStatus`,
-`getCommodityDrilldown`) loads `supplierListInclude` and maps with
+Every supplier **list** read (`listByStage`, `listSuppliers` / `listByStatus`)
+loads `supplierListInclude` and maps with
 `toSupplierListDTO`. Single-supplier reads (`getTrackerSupplier`,
 `getSupplierById`) and every write that returns the supplier still load
 `supplierInclude` and map with `toSupplierDTO`, which is the list DTO plus the
@@ -605,19 +605,6 @@ rows (§2.0c) and get the same row type back.
 
 **Consumers of the persisted columns, checked against this change:**
 
-- `services/strategyService.ts` → `getStrategyOverview` reads `s.daysInStage`
-  straight off the stored column (it never went through the SLA sync, before or
-  after this change) to compute `avgDaysInStage` per commodity/stage. Its
-  freshness used to depend on *some* list GET having refreshed that supplier
-  recently (incidental, and only as fresh as whichever endpoint happened to run
-  last); it now depends on the daily job, which guarantees every ACTIVE
-  supplier is refreshed at least once a day regardless of which screens anyone
-  opened — strictly better coverage, not a regression.
-- `services/strategyService.ts` → `getCommodityDrilldown` maps rows straight
-  with `toSupplierListDTO` without calling the SLA resolver at all (a
-  pre-existing gap, unrelated to this change — it reads whatever `sla`/
-  `daysInStage` the row has stored, same as `getStrategyOverview` above, and
-  benefits from the same daily-job coverage).
 - `prisma/seed.ts` and `data-import/*` write their own initial `daysInStage`/
   `daysSinceParkingLot`/`sla` values at creation time; unaffected; any GET still
   shows the live computed value regardless of what was seeded, and the daily
@@ -743,12 +730,10 @@ date. One criterion, two predicates — the report and the badge can't drift apa
 `MONITORING_START_LEVEL` (L2 — the single place to change where monitoring starts):
 **development** (Investigate–L1) and **monitoring** ("Ready for use – monitoring",
 L2–L4): from L2 on, a buyer can already use the supplier. This is deliberately
-independent of `STRATEGY_ACHIEVED_LEVEL` (`domain/strategyRules.ts`, L3) — that constant
-drives only the Strategy KPI criterion (`isAchievedSupplier`, consumed by
-`strategyService.getStrategyOverview`). `isAchievedSupplier` reads `intelexLevelIndex` off
-the supplier's live `currentLevel` (sequence-aware: it stops at the first gap, so an L3
-Real date captured without the earlier levels' — e.g. imported Excel data — does not
-count), never a raw Real column; no phase/monitoring logic reads `STRATEGY_ACHIEVED_LEVEL`.
+independent of the Strategy KPI criterion (L3) — a client-side-only concern
+now (`frontend/src/utils/strategy-helpers.ts`'s `STRATEGY_ACHIEVED_LEVEL` /
+`isAchievedSupplier`; the backend no longer computes a commodity overview, see
+"Removed endpoints" below) — no phase/monitoring logic here reads it.
 `intelexPhaseOf(level)` / `isIntelexMonitoringLevel(level)` read a
 level (anything outside the sequence — `'Completed'`, legacy values — has no phase),
 `intelexLevelsOfPhase(phase)` lists a phase's levels for a Prisma `in`, and
@@ -1231,7 +1216,6 @@ split their guard into a **read** gate (mount-level in `app.ts`) and a
 | `/api/events/:id/prospects/import[/:batchId]` — **DELETE**, `…/b2b` — **PATCH** | `requireRole('SSD')` | ❌ 403 | ❌ 403 |
 | `/api/users` (all verbs) | `requireRole('SSD')` | ❌ 403 | ❌ 403 |
 | `/api/notifications` | none (any authenticated user) | ✅ | ✅ |
-| `/api/home/summary` | none (any authenticated user) | ✅ | ✅ |
 | `/api/auth/me` | authenticated | ✅ | ✅ |
 
 `PM`, `Buyer` and `SDE` see the full app read-only, keeping only notes and
@@ -1267,10 +1251,8 @@ prospect interest as writes.
 | | `POST /api/events/:id/prospects/:prospectId/interest` | mark interested — **`SDE`, `PM` and `Buyer` allowed here** despite being read-only elsewhere (`PROSPECT_INTEREST_ROLES`). **409** if someone else already marked it; a no-op for the owner |
 | | `DELETE /api/events/:id/prospects/:prospectId/interest` | unmark — **403** unless the caller is the person who marked it (SSD included); a no-op if already unmarked |
 | | `PATCH /api/events/:id/prospects/:prospectId/b2b` | **SSD only.** `{b2bScheduled, b2bDateTime?, b2bLocation?}` — `b2bDateTime` is **mandatory** and strict `YYYY-MM-DDTHH:mm` when scheduling (**400** otherwise); unscheduling nulls both fields |
-| Strategy | `GET /api/strategy/entries` / `PATCH /api/strategy/entries/:id` | inline needs edit (existing entry only) |
+| Strategy | `GET /api/strategy/entries` | the raw needs entries |
 | | `PATCH /api/strategy/entries/by-commodity/:commodity` | **upsert** needs by commodity name — creates the entry if the commodity never had one (the drilldown editor uses this) |
-| | `GET /api/strategy/overview` | `CommodityStrategyRow[]` (same algorithm as `StrategyPage.tsx`) |
-| | `GET /api/strategy/commodity/:commodity` | drilldown row + its suppliers (**list DTO**, §2.0c) |
 | | `GET/POST/PATCH/DELETE /api/strategy/mrl[/:id]` | MRL CRUD / inline edit |
 | Reports | `GET /api/reports/weekly?from&to[&commodityId]` | week-over-week diff (see §2.2); **400** if `from`/`to` missing/malformed or `from > to` |
 | | `GET /api/reports/weekly/latest[?commodityId]` | same, for the last 7 days ending today |
@@ -1283,7 +1265,6 @@ prospect interest as writes.
 | | `POST /api/users` | pre-provision `{email, role}` — `role` must be one of `ASSIGNABLE_ROLES` (every `AppRole`, **`'SSD'` included**; anything outside the catalog is **400**); `username` is a `pending:<local-part>` placeholder until first login stamps the real netid. Email is normalized (trim + lowercase). **Reclaims a non-operational row** with that email, case-insensitively (promotes in place, adds `promotedFromLegacy:true`); **409** only on an operational-user email clash or a username-only clash |
 | | `PATCH /api/users/:id` | `{role?, displayName?}` — at least one of the two; `role` uses the same `ASSIGNABLE_ROLES` validation as `POST` (SSD included). Demoting an **existing** SSD to another role is **403** unless the caller is the Key User (`SSD_KEY_USER_EMAIL`), who also can't demote themselves (**403**). `displayName` is trimmed, rejected empty or over 100 chars (**400**), and editable by any SSD on any row regardless of role |
 | | `DELETE /api/users/:id` | Deleting an **existing** SSD row is **403** unless the caller is the Key User, who also can't delete themselves (**403**); a deleted non-SSD user who logs in again is simply denied (**401**) — there is no row left to match, and login never creates one |
-| Home | `GET /api/home/summary` | **any authenticated role.** Aggregated + **anonymous** — no supplier name/folio/company/id (see below) |
 | Public intake | `POST /api/public/form-intake` | **The one route outside JWT auth.** Supplier registrations from the external MS Form, relayed by Power Automate. Authenticated by the `x-form-intake-key` shared secret only; **201** `{id, folio}`, **409** `{id, folio}` on a DUNS already on file, **400** on shape, **401** on a bad/missing key, **503** when `FORM_INTAKE_SECRET` is unset (see below) |
 
 **Implemented vs pending:** every endpoint above is implemented and covered by
@@ -1434,12 +1415,6 @@ and are deliberately not merged:
 > `type: 'warning'`. They report a creation that went partly wrong, so they belong
 > in the same colour as the "New supplier registered" row they follow, and are
 > told apart from it by their message, not by an icon.
-
-**`GET /api/home/summary`** returns `stageCounts` (the 5 working stages, ACTIVE + Direct
-only, with colour), `topCommodities` (top 5 over all suppliers), `totalActive` /
-`totalCompleted` / `totalBlacklisted`, and up to 3 `upcomingEvents` (Upcoming/Ongoing,
-`{id, name, dateStart, location}`). Its aggregate **shape is the security boundary** —
-it must never carry an individual supplier identity.
 
 **Notifications are generated by domain events** (`notificationsService.notifyTeam`):
 supplier created **and edited**, stage move, blacklist, event created and edited, strategy
@@ -1940,8 +1915,7 @@ SLA/tracker/notes/auth suites below, the RBAC + user-admin + notification work a
 - `tests/integration/rbac.test.ts` — every guarded router (incl. the read-only
   `/api/reports/weekly/latest`) returns **200 for `SSD`**;
   read-only **`SDE` gets 200 on GET but 403 on POST** in the operational modules;
-  `/api/users` is SSD-only; `/api/home/summary` is 200 for every operational role
-  and its response carries only aggregate keys (no supplier identity).
+  `/api/users` is SSD-only.
 - `tests/unit/notificationsRules.test.ts` — the **fan-out audience**: `notifyTeam` excludes
   the actor *in the where-clause* (`{ NOT: { id } }`), targets all four operational roles
   (PM/Buyer/SDE included), writes exactly one row per remaining
@@ -1951,8 +1925,9 @@ SLA/tracker/notes/auth suites below, the RBAC + user-admin + notification work a
   that notify** (`domain events that notify`): a four-field supplier edit is **one** row per
   recipient carrying all four labels — not four rows — the editor is never among the
   recipients, the message uses the post-rename supplier name and the singular *"1 campo"*,
-  and an empty patch / a derived-Intelex-only patch notifies nobody; both strategy writers
-  fire one `strategy_updated` naming the commodity and the years (none when no year is set);
+  and an empty patch / a derived-Intelex-only patch notifies nobody; the strategy
+  by-commodity upsert fires one `strategy_updated` naming the commodity and the years
+  (none when no year is set);
   MRL create/update/delete fire their own category, with the update listing the changed
   fields (volumes expanded per year) and the delete being a `warning` linking to the list.
   Plus `listNotifications`/`markAllNotificationsRead` scoped to the requesting `userId`;

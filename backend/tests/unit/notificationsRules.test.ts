@@ -9,7 +9,7 @@ import {
   summarizeChangedFields,
 } from '../../src/services/notificationsService';
 import { createSupplier, updateSupplier } from '../../src/services/suppliersService';
-import { updateStrategyEntry, upsertStrategyEntryByCommodity } from '../../src/services/strategyService';
+import { upsertStrategyEntryByCommodity } from '../../src/services/strategyService';
 import { createMrlRequirement, deleteMrlRequirement, updateMrlRequirement } from '../../src/services/mrlService';
 import type { AuthUser } from '../../src/middleware/auth';
 import {
@@ -400,37 +400,25 @@ describe('domain events that notify', () => {
   });
 
   describe('strategyService', () => {
-    it('notifies on an inline entry edit, naming the commodity and the years', async () => {
-      mock.strategyEntry.findUnique.mockResolvedValue({ id: 'strat-1' });
-      mock.strategyEntry.update.mockResolvedValue({ commodity: { name: 'Machining' } });
-
-      await updateStrategyEntry(asPrisma(mock), 'strat-1', { '2026': 15, '2027': 8 }, actor);
-
-      const rows = notifiedRows();
-      expect(rows).toHaveLength(2);
-      expect(rows[0].category).toBe('strategy_updated');
-      expect(rows[0].message).toBe(
-        'Itzel updated the strategy for Machining: need 2026 → 15, need 2027 → 8',
-      );
-      expect(rows.some(n => n.userId === 'u-itzel')).toBe(false);
-    });
-
-    it('notifies on the by-commodity upsert too', async () => {
+    it('notifies on the by-commodity upsert, naming the commodity and the years', async () => {
       mock.commodity.findUnique.mockResolvedValue({ id: 1, name: 'Machining' });
       mock.strategyEntry.upsert.mockResolvedValue({ commodity: { name: 'Machining' } });
 
       await upsertStrategyEntryByCommodity(asPrisma(mock), 'Machining', { '2026': 20 }, actor);
 
-      expect(notifiedRows()[0].message).toBe(
+      const rows = notifiedRows();
+      expect(rows[0].category).toBe('strategy_updated');
+      expect(rows[0].message).toBe(
         'Itzel updated the strategy for Machining: need 2026 → 20',
       );
+      expect(rows.some(n => n.userId === 'u-itzel')).toBe(false);
     });
 
     it('does not notify when the save sets no year at all', async () => {
-      mock.strategyEntry.findUnique.mockResolvedValue({ id: 'strat-1' });
-      mock.strategyEntry.update.mockResolvedValue({ commodity: { name: 'Machining' } });
+      mock.commodity.findUnique.mockResolvedValue({ id: 1, name: 'Machining' });
+      mock.strategyEntry.upsert.mockResolvedValue({ commodity: { name: 'Machining' } });
 
-      await updateStrategyEntry(asPrisma(mock), 'strat-1', {}, actor);
+      await upsertStrategyEntryByCommodity(asPrisma(mock), 'Machining', {}, actor);
       expect(mock.notification.createMany).not.toHaveBeenCalled();
     });
   });

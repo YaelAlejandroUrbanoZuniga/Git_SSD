@@ -632,24 +632,6 @@ export interface StrategyEntry {
   updatedAt: string;
 }
 
-export interface CommodityStageSnapshot {
-  stageName: string;
-  count: number;
-  avgDaysInStage: number;
-}
-
-export interface CommodityStrategyRow {
-  commodity: Commodity;
-  strategyNeeds2026: number;
-  strategyNeeds2027: number;
-  totalInTracker: number;
-  reserved: number;
-  inProgress: number;
-  achieved: number;
-  remaining: number;
-  stages: CommodityStageSnapshot[];
-}
-
 // ── Reports: recent activity feed ────────────────────────────────────────
 // Mirrors backend/src/services/reportsService.ts's RecentActivityItem exactly.
 // Structured data only — no formatted sentence, icon or color: derive those

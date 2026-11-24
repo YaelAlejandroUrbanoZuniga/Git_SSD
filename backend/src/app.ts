@@ -13,7 +13,6 @@ import { createStrategyRouter } from './routes/strategy';
 import { createReportsRouter } from './routes/reports';
 import { createNotificationsRouter } from './routes/notifications';
 import { createUsersRouter } from './routes/users';
-import { createHomeRouter } from './routes/home';
 import { createFormIntakeRouter } from './routes/formIntake';
 
 /** Builds the Express app with injected deps. */
@@ -71,7 +70,6 @@ export function createApp(deps: Deps): Express {
 
   // Reachable by any authenticated role.
   app.use('/api/notifications', createNotificationsRouter(deps));
-  app.use('/api/home', createHomeRouter(deps));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(deps));

@@ -19,9 +19,6 @@ import { colors } from './colors';
 
 export const fontFamily = "'Inter', sans-serif";
 
-/** The system's text sizes. 11 sizes in total (login's 55 included). */
-export const fontSizes = [11, 12, 13, 14, 15, 16, 20, 28, 30, 32, 55] as const;
-
 const t = (s: CSSProperties) => s;
 const { core, neutral, overlay, semantic } = colors;
 

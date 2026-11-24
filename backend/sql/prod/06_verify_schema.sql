@@ -71,7 +71,7 @@ WITH cat AS (
         ('C_ProductCategory',   2, (SELECT COUNT(*) FROM C_ProductCategory)),
         ('C_ConfidenceLevel',   4, (SELECT COUNT(*) FROM C_ConfidenceLevel)),
         ('C_ImmexStatus',       4, (SELECT COUNT(*) FROM C_ImmexStatus)),
-        ('C_Role',              5, (SELECT COUNT(*) FROM C_Role)),
+        ('C_Role',              4, (SELECT COUNT(*) FROM C_Role)),
         ('C_User',             21, (SELECT COUNT(*) FROM C_User))
     ) v(Tabla, Esperado, Real)
 )
@@ -84,9 +84,14 @@ PRINT '';
 PRINT '=== 3. VALORES CRÍTICOS ===';
 GO
 
-SELECT 'C_Role contiene Guest' AS Verificacion,
-       CASE WHEN EXISTS (SELECT 1 FROM C_Role WHERE Name = N'Guest')
-            THEN 'OK' ELSE '*** FALLA — un login nuevo no tendría rol que asignar ***' END AS Resultado
+SELECT 'Existen los 4 APP_ROLES (SSD, PM, Buyer, SDE)' AS Verificacion,
+       CASE WHEN (SELECT COUNT(*) FROM C_Role WHERE Name IN (N'SSD', N'PM', N'Buyer', N'SDE')) = 4
+            THEN 'OK' ELSE '*** FALLA — falta uno de los 4 roles operacionales ***' END AS Resultado
+UNION ALL
+SELECT 'Ningún C_User tiene el rol retirado Guest',
+       CASE WHEN NOT EXISTS (
+                SELECT 1 FROM C_User u JOIN C_Role r ON r.PK_Role = u.FK_Role WHERE r.Name = N'Guest')
+            THEN 'OK' ELSE '*** FALLA — hay usuarios con el rol Guest retirado ***' END
 UNION ALL
 SELECT 'C_Commodity contiene el placeholder TBD -- Pending GSM',
        CASE WHEN EXISTS (SELECT 1 FROM C_Commodity WHERE Name = N'TBD -- Pending GSM')

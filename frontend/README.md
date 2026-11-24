@@ -63,7 +63,7 @@ through [src/services/api.config.ts](src/services/api.config.ts):
 - `apiGet/apiPost/apiPatch/apiDelete` — JSON in/out.
 - **`apiGetCached`** — same as `apiGet`, but for list/catalog endpoints: caches
   the response by URL for 60s and folds concurrent identical requests into one
-  in-flight fetch, so switching modules (Visuals ↔ Tracker ↔ Pipeline, …)
+  in-flight fetch, so switching modules (Visuals ↔ Tracker ↔ Suppliers, …)
   within that window makes no new request. Any successful `apiPost/apiPatch/
   apiDelete` clears the whole cache, as does login/logout
   (`AuthContext.clearLocalSession`/`login`), so an edit is always visible the
@@ -690,9 +690,10 @@ Evaluation, as the **last** of its three tabs. In
   `prelim_visitParticipants`, `prelim_strengths`, `prelim_weaknesses`,
   `prelim_observations`, `prelim_recommendations`. Those columns now live on
   `SupplierEvalData` in the backend (moved from `PreliminaryData` as of
-  2026-08-17 — see [backend/README.md](../backend/README.md) and
-  `backend/DEBT.md` entry 1, Part A), but the `prelim_*` wire contract is
-  unchanged, so this move is invisible from the frontend: a supplier whose
+  2026-08-17 — see [backend/README.md](../backend/README.md); the wire rename
+  to `eval_*` is still pending, see its "Pending TODOs" section), but the
+  `prelim_*` wire contract is unchanged, so this move is invisible from the
+  frontend: a supplier whose
   visit was reported before the move shows the same data under the same tab.
   The completion flag is a key of `supplierEvalTabsCompleted`, not of
   `preliminaryTabsCompleted`.
@@ -764,7 +765,7 @@ tab is active.
 
 Re-entering a blacklisted supplier into the active pipeline is explicitly out
 of scope — `moveSupplierToStage` still rejects any move on a `BLACKLISTED`
-supplier — see [`backend/DEBT.md`](../backend/DEBT.md) entry 2.
+supplier — see [backend/README.md](../backend/README.md)'s "Pending TODOs" section.
 
 **Fundamentals gained a "Cost Model" Y/N select**, right after *SDA signed*, using
 the same `ynSelect` helper and grid as the other document fields. It maps to

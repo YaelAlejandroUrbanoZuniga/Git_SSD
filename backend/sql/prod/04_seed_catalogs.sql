@@ -16,7 +16,7 @@
    desde SSMS únicamente. Correr ambos no causa daño — los dos son idempotentes
    y se saltan lo que ya exista — pero mantener dos rutas es la razón por la que
    la versión anterior de este script se desincronizó (traía los commodities con
-   el orden invertido, sin el placeholder, y C_Role sin 'Guest').
+   el orden invertido y sin el placeholder).
 
    NO siembra proveedores, eventos ni estrategia. Esos datos entran a producción
    por la migración de los Excel reales (backend/data-import), nunca por seed.
@@ -97,9 +97,10 @@ IF NOT EXISTS (SELECT 1 FROM [C_ImmexStatus] WHERE [Name] = N'In Plan')
 IF NOT EXISTS (SELECT 1 FROM [C_ImmexStatus] WHERE [Name] = N'TBC')
     INSERT INTO [C_ImmexStatus] ([Name], [CreatedBy]) VALUES (N'TBC', N'seed-script');
 
--- C_Role — 5 valores. 'Guest' es el rol de menor privilegio que se asigna
--- automáticamente a cualquier persona de Nexteer que se autentique sin estar
--- pre-aprovisionada. Sin él, un login nuevo no tiene rol que asignar y falla.
+-- C_Role — 4 valores operacionales. Login está cerrado a usuarios
+-- pre-aprovisionados con uno de estos roles (ver src/domain/constants.ts →
+-- APP_ROLES); el antiguo rol 'Guest' de menor privilegio fue retirado y ya no
+-- se siembra.
 IF NOT EXISTS (SELECT 1 FROM [C_Role] WHERE [Name] = N'SSD')
     INSERT INTO [C_Role] ([Name], [CreatedBy]) VALUES (N'SSD', N'seed-script');
 IF NOT EXISTS (SELECT 1 FROM [C_Role] WHERE [Name] = N'PM')
@@ -108,8 +109,6 @@ IF NOT EXISTS (SELECT 1 FROM [C_Role] WHERE [Name] = N'Buyer')
     INSERT INTO [C_Role] ([Name], [CreatedBy]) VALUES (N'Buyer', N'seed-script');
 IF NOT EXISTS (SELECT 1 FROM [C_Role] WHERE [Name] = N'SDE')
     INSERT INTO [C_Role] ([Name], [CreatedBy]) VALUES (N'SDE', N'seed-script');
-IF NOT EXISTS (SELECT 1 FROM [C_Role] WHERE [Name] = N'Guest')
-    INSERT INTO [C_Role] ([Name], [CreatedBy]) VALUES (N'Guest', N'seed-script');
 
 -- C_Commodity — 36 commodities oficiales + 1 placeholder ('TBD -- Pending GSM',
 -- valor 37). Las 7 subdivididas usan orden "Subcategoría -- Categoría", invertido

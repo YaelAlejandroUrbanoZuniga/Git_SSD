@@ -32,18 +32,12 @@ the already-running TEST database to the same shape. That changes the day
 
 ## Scripts fechados vigentes
 
-- **Pendiente de aplicar en TEST:** [`2026-11-24_drop_supplier_docspercent.sql`](2026-11-24_drop_supplier_docspercent.sql)
-  — elimina `T_Supplier.DocsPercent` (columna muerta, nunca mostrada ni usada en
-  cálculo alguno). Ver [`CAMBIOS_ESQUEMA.md`](CAMBIOS_ESQUEMA.md). No tiene
-  contraparte pendiente en `prod/`: producción no existe todavía y el baseline
-  ya nace sin la columna.
-
-Fuera de ese pendiente, no hay más scripts fechados por correr en TEST. Los últimos
-cuatro (backfill de categorías de notificación, rename de rol SQD→SDE, leaders
-de Preliminary Evaluation y `Cost` en Supplier Evaluation) ya corrieron en
-`MX_MFGIT_SSD_TEST` y fueron borrados del repo; su razón de cambio queda
-documentada en [`CAMBIOS_ESQUEMA.md`](CAMBIOS_ESQUEMA.md) (los tres de
-esquema) y en el párrafo siguiente (el de datos).
+No hay scripts fechados pendientes por correr en TEST. Los últimos cinco
+(drop de `T_Supplier.DocsPercent`, backfill de categorías de notificación,
+rename de rol SQD→SDE, leaders de Preliminary Evaluation y `Cost` en Supplier
+Evaluation) ya corrieron en `MX_MFGIT_SSD_TEST` y fueron borrados del repo; su
+razón de cambio queda documentada en [`CAMBIOS_ESQUEMA.md`](CAMBIOS_ESQUEMA.md)
+(los cuatro de esquema) y en el párrafo siguiente (el de datos).
 
 > El backfill de categorías de notificación (`T_User_Notification.Category`,
 > reclasificado desde las tres categorías genéricas del tracker —

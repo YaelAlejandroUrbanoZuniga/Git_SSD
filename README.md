@@ -37,5 +37,15 @@ For detailed instructions, see [frontend/README.md](./frontend/README.md) and
 
 - **Team:** Global Supply Management (GSM)
 - **Location:** Nexteer Automotive, Querétaro México
-- **Delivery:** Go-live August 31, 2026
-- **Status:** Backend and frontend both in active development toward that date
+- **Status:** TEST phase — running against `MX_MFGIT_SSD_TEST`; the
+  `MX_MFGIT_SSD` production database does not exist yet (see
+  [`backend/sql/prod/RUNBOOK_PROMOCION.md`](./backend/sql/prod/RUNBOOK_PROMOCION.md)
+  for the promotion steps).
+
+## Production run model
+
+- **Backend:** `npm run build` (TypeScript → `dist/`), then `npm start` runs
+  `dist/server.js` under **PM2 as a single instance** — the SLA sync daily job
+  (`backend/README.md` §2.1) assumes exactly one process; cluster mode would
+  run it once per instance.
+- **Frontend:** `npm run build` (Vite → static `dist/`), served by **IIS**.

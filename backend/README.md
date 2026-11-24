@@ -7,26 +7,20 @@ and the seed reproduces `backend/prisma/fixtures/*.ts` so the frontend looks ide
 pointed at the API (`http://localhost:3000/api`, matching
 `frontend/src/services/api.config.ts`).
 
-### Estado de integración (2026-07-17)
+### Estado de integración
 
 **Backend: verificado y funcional.** Conexión real a SQL Server
-(`MX_MFGIT_SSD_TEST`), `prisma db push` → *already in sync*, `npm run seed` →
-`[seed] done ✔`, y la API completa (auth, tracker, suppliers, events, strategy,
-notifications — ver §3) implementada y cubierta por 530 tests.
+(`MX_MFGIT_SSD_TEST`), y la API completa (auth, tracker, suppliers, events,
+strategy, notifications — ver §3) implementada y cubierta por 594 tests.
 
 **Frontend completamente conectado.** Los 6 servicios hacen `fetch` real a la API
 (vía `apiFetch`, que normaliza todo error a `ApiError`), y **los datos demo ya no
 viven en el frontend en absoluto** — se movieron a `backend/prisma/fixtures/*.ts`,
 de donde solo los importa `prisma/seed.ts` para poblar la base.
-`TrackerSupplierDetail.tsx`
-(el detalle del proveedor) también escribe vía API: sus tab-saves construyen un
-patch por diff y llaman `PATCH /api/suppliers/:id`; mover de etapa, blacklist,
-completar y promote-B2B usan los endpoints `tracker`; las notas usan los de notas.
-
-**Verificado end-to-end contra `MX_MFGIT_SSD_TEST`** (persistencia tras recarga):
-form A → `Scouting Event`, form B → `Parking Lot`, movimiento por las 5 etapas
-hasta `Completed`, `blacklist` (razón obligatoria: vacía = 400), y notas
-add/edit/delete — todo persiste al re-leer desde la API.
+`TrackerSupplierDetail.tsx` (el detalle del proveedor) también escribe vía API:
+sus tab-saves construyen un patch por diff y llaman `PATCH /api/suppliers/:id`;
+mover de etapa, blacklist, completar y promote-B2B usan los endpoints `tracker`;
+las notas usan los de notas.
 
 **Nomenclatura Pipeline → Tracker.** Los identificadores de código que usaban
 "Pipeline" para el concepto ya renombrado a Tracker se renombraron en backend y
@@ -75,7 +69,10 @@ exportadas (`pipelineSuppliers`, etc.) por decisión: solo las consume el seed.
 > throwing — both `npm run typecheck` and `npm test` will fail with these until
 > `prisma:generate` is run again. This is not optional cleanup: no client, no
 > correct types, no working test suite. There is deliberately no `postinstall` hook
-> that does this automatically — see `backend/DEBT.md` for why.
+> that does this automatically: on a machine without `NODE_EXTRA_CA_CERTS` pointed at
+> a valid Zscaler CA export (a fresh clone, a CI runner, a new teammate's laptop), a
+> `postinstall` would make the certificate failure happen silently inside `npm ci`
+> instead of surfacing as the distinctive, greppable errors above.
 
 ### Steps
 
@@ -114,7 +111,7 @@ already-gzipped body through.
 Tests and typecheck (no database required — Prisma is injected/mocked):
 
 ```bash
-npm test                      # 515 tests: unit (business rules) + integration (HTTP)
+npm test                      # 594 tests: unit (business rules) + integration (HTTP)
 npm run typecheck
 ```
 
@@ -152,7 +149,7 @@ password — the two are indistinguishable by design.
 
 ```
 backend/
-├── prisma/schema.prisma   # 37 tables in 7 domains (see below)
+├── prisma/schema.prisma   # 36 tables in 7 domains (see below)
 ├── prisma/seed.ts         # seedCatalogsAndUsers() always; seedDemoTrackerData() only if SEED_DEMO=true
 ├── src/
 │   ├── server.ts / app.ts # app factory with full dependency injection
@@ -169,21 +166,22 @@ backend/
 └── tests/                 # vitest + supertest (Prisma mocked via DI)
 ```
 
-**`sql/` is the production migration record — files stay after they run.** There is no
-`prisma migrate`/migrations folder in this project (schema changes go to TEST via
-`npx prisma db push`); each dated script under `sql/` is the corresponding hand-run
-production change (schema ALTERs) or one-off data fix, and every one is written
-idempotent so re-running it is always safe. Files are **not deleted once executed** —
-they are the auditable history of what changed in production and when, and (for schema
-changes) the README links above point at them by name, so removing a file would break
-those references. A script's header notes when it has already run (see e.g.
-`sql/2026-07-23_revert_citlaly_to_guest.sql`). [`sql/README.md`](sql/README.md) tracks,
-per script, whether it has been applied to TEST and to production — update it by hand
-whenever a script is added or actually run against `MX_MFGIT_SSD`.
-[`sql/CAMBIOS_ESQUEMA.md`](sql/CAMBIOS_ESQUEMA.md) is the companion log: `README.md`
-answers *has it run yet?*, `CAMBIOS_ESQUEMA.md` answers *what changed since the
-`01_`–`07_` baseline and why* — the running list of deltas, in order, that the
-production promotion script is assembled from. A new script means a row in both.
+**`sql/` brings TEST in sync; `sql/prod/` is the separate, permanent production
+baseline.** There is no `prisma migrate`/migrations folder in this project —
+schema changes land in `prisma/schema.prisma` first and go to **TEST** via
+`npx prisma db push`. Each dated script directly under `sql/` (not `sql/prod/`)
+is the corresponding hand-run change that brings the already-running TEST
+database to the same shape, or a one-off data fix, and every one is written
+idempotent. **Once a dated script has actually run against TEST it is deleted
+from the repo** — [`sql/README.md`](sql/README.md) tracks which ones are still
+pending (none as of this writing), and [`sql/CAMBIOS_ESQUEMA.md`](sql/CAMBIOS_ESQUEMA.md)
+is the permanent log of what changed and why for every change made after the
+baseline; its rows outlive the deleted script files. A new script means a row
+in both while it's pending. `sql/prod/` (`00_`–`06_`) is different: a numbered,
+permanent baseline that already includes every structural change made since the
+project started and is never deleted — `MX_MFGIT_SSD` (production) does not
+exist yet; it will be built by running these scripts in order (see
+[`sql/prod/RUNBOOK_PROMOCION.md`](sql/prod/RUNBOOK_PROMOCION.md)).
 
 **Startup schema check** (`src/config/startupCheck.ts`) — schema/database drift used to
 surface as a Prisma `P2022` only when a user opened the affected screen (this happened
@@ -195,7 +193,7 @@ process logs which model failed and exits instead of listening with a broken sch
 It is not a full integration check across all 36 tables — only the models that have
 already broken once.
 
-**Table domains** (spec said ~17–19; this landed at 37 because notes, junction,
+**Table domains** (spec said ~17–19; this landed at 36 because notes, junction,
 child and catalog tables are modeled explicitly):
 
 1. **Catálogos** — `Commodity` (36-value controlled lookup + a 37th `TBD -- Pending GSM` placeholder) + the naming-compliance
@@ -358,7 +356,7 @@ demo data, where blacklisted suppliers keep their last stage).
 
 ### 2.0b Prospects — pre-event companies that are deliberately not suppliers
 
-`T_Event_Prospect` (`EventProspect`, `sql/2026-08-13_add_event_prospect.sql`,
+`T_Event_Prospect` (`EventProspect`, added 2026-08-13 — see `sql/CAMBIOS_ESQUEMA.md`,
 `services/eventProspectsService.ts`, pure rules in `domain/eventProspects.ts`)
 holds the list of companies the organizer says *might* attend a scouting event,
 uploaded per event from an Excel file (the frontend already parses that file —
@@ -732,8 +730,9 @@ date. One criterion, two predicates — the report and the badge can't drift apa
 L2–L4): from L2 on, a buyer can already use the supplier. This is deliberately
 independent of the Strategy KPI criterion (L3) — a client-side-only concern
 now (`frontend/src/utils/strategy-helpers.ts`'s `STRATEGY_ACHIEVED_LEVEL` /
-`isAchievedSupplier`; the backend no longer computes a commodity overview, see
-"Removed endpoints" below) — no phase/monitoring logic here reads it.
+`isAchievedSupplier`; the backend no longer computes a commodity overview —
+`GET /api/strategy/overview`, `GET /api/strategy/commodity/:commodity` and
+`GET /api/home/summary` were removed as unused) — no phase/monitoring logic here reads it.
 `intelexPhaseOf(level)` / `isIntelexMonitoringLevel(level)` read a
 level (anything outside the sequence — `'Completed'`, legacy values — has no phase),
 `intelexLevelsOfPhase(phase)` lists a phase's levels for a Prisma `in`, and
@@ -1007,10 +1006,9 @@ React → POST /api/auth/login → Node → LdapAuthClient → FastAPI/LDAP3 (ex
     `UNIQUE` tolerates only one `NULL` per table, and LDAP never returns a GUID (every row has
     `adObjectId = NULL`), so a `@unique` there made the 2nd user INSERT fail with `P2002`.
     Real uniqueness (when not null) is enforced by **manual filtered indexes** outside Prisma
-    (`UQ_C_User_Email_Filtered`, `UQ_C_User_AdObjectId_Filtered` — already present in TEST,
-    versioned for production promotion in
-    [`sql/2026-08-10_add_filtered_unique_indexes_cuser.sql`](sql/2026-08-10_add_filtered_unique_indexes_cuser.sql));
-    all lookups by email/adObjectId therefore use `findFirst`, never `findUnique`/upsert.
+    (`UQ_C_User_Email_Filtered`, `UQ_C_User_AdObjectId_Filtered` — already present in TEST
+    and part of the `sql/prod/03_create_indexes.sql` baseline); all lookups by
+    email/adObjectId therefore use `findFirst`, never `findUnique`/upsert.
 - Node issues its **own JWT** (claims: `sub`, `username`, `displayName`, `role`) plus a
   rotating refresh token (stored as SHA-256 hash, revoked on rotation/logout).
 
@@ -1030,10 +1028,9 @@ The deployed FastAPI/LDAP service is verified against its source:
 
 > **Schema change (2026-07-22): `User.supervisorName`** — a new nullable
 > `NVarChar(100)` column (`@map("SupervisorName")`). Applied to TEST with
-> `npx prisma db push` and to **production** via
-> [`sql/2026-07-22_add_supervisorname.sql`](sql/2026-07-22_add_supervisorname.sql)
-> (`ALTER TABLE [C_User] ADD [SupervisorName] NVARCHAR(100) NULL;`, guarded so it is
-> idempotent — safe to keep/re-run). Verify in SSMS with
+> `npx prisma db push`; now part of the `sql/prod/01_create_tables.sql` baseline
+> (the one-off dated script has since run and, per `sql/README.md`'s policy, been
+> removed from the repo). Verify in SSMS with
 > `SELECT COL_LENGTH('C_User','SupervisorName')` (non-null once the column exists).
 
 > **Wire addition: `TrackerSupplier.stageEnteredAt`** — the mapper now emits the
@@ -1045,10 +1042,10 @@ The deployed FastAPI/LDAP service is verified against its source:
 > `NVarChar(20) NOT NULL DEFAULT 'Investigate'` column (`@map("CurrentLevel")`) that makes
 > the Intelex Handoff sub-level an **explicit sub-status** instead of something only
 > implied by which date fields are filled. Values: `Investigate | L0 | L1 | L2 | L3 | L4
-> | Completed`. Applied to TEST with `npx prisma db push` and to **production** via
-> [`sql/2026-07-23_add_intelex_currentlevel.sql`](sql/2026-07-23_add_intelex_currentlevel.sql)
-> (idempotent — safe to keep/re-run; the `DEFAULT` backfills existing rows so the column
-> is `NOT NULL` immediately). **Sequencing rule** (`suppliersService.updateSupplier`): a level's **"Real"**
+> | Completed`. Applied to TEST with `npx prisma db push`; now part of the
+> `sql/prod/01_create_tables.sql` baseline (the dated script backfilled existing
+> rows via its `DEFAULT` so the column was `NOT NULL` immediately; it has since
+> run and been removed from the repo per `sql/README.md`'s policy). **Sequencing rule** (`suppliersService.updateSupplier`): a level's **"Real"**
 > date can only be captured once the previous level's Real exists (Investigate → L0 → L1 →
 > L2 → L3 → L4); an out-of-sequence Real is a **`BusinessRuleError` (409)** thrown before
 > any write. "Expected" dates are never sequenced. Capturing a Real advances `currentLevel`
@@ -1068,10 +1065,10 @@ The deployed FastAPI/LDAP service is verified against its source:
 > Real dates through the GSM team's stepped scale, replacing the
 > `planned/actual` ratio measured from `recordCreationDate` that produced only 0% or
 > 100% in practice (§2.2c). The global value is the average of the levels that have a
-> score, so it is `NULL` until one does. Applied to TEST with `npx prisma db push`
-> and to **production** via
-> [`sql/2026-08-11_add_intelex_efficiencyglobal.sql`](sql/2026-08-11_add_intelex_efficiencyglobal.sql)
-> (idempotent). **No backfill**: `updateSupplier` rewrites the six values on every
+> score, so it is `NULL` until one does. Applied to TEST with `npx prisma db push`;
+> now part of the `sql/prod/01_create_tables.sql` baseline (the dated script has
+> since run and been removed from the repo per `sql/README.md`'s policy).
+> **No backfill**: `updateSupplier` rewrites the six values on every
 > save that touches an Intelex date, so existing rows adopt the new scale the next
 > time their Timeline is saved — backfilling would mean a second copy of the formula
 > in T-SQL, free to drift from the domain module. The mapper emits
@@ -1089,14 +1086,13 @@ The deployed FastAPI/LDAP service is verified against its source:
 >   (`SupplierEvalData.tabVisit`), so the mapper now emits
 >   `preliminaryTabsCompleted: {overview, capabilities}` and
 >   `supplierEvalTabsCompleted: {competitiveness, fundamentals, visit}`.
-> - **The Visit *data* columns (Part A of `backend/DEBT.md` entry 1):**
+> - **The Visit *data* columns:**
 >   `VisitDatePlanned`, `VisitDateCompleted`, `VisitParticipants`, `Strengths`,
 >   `Weaknesses`, `Observations`, `Recommendations` now live on
 >   `T_Supplier_EvaluationData` (`SupplierEvalData`), alongside the tab's
 >   completion flag. They keep their `prelim_*` wire names — the wire rename to
->   `eval_*` is Part B, still pending until the production promotion (see
->   `backend/DEBT.md` entry 1). Application code + Prisma schema moved
->   2026-08-17; `MX_MFGIT_SSD_TEST` itself was synced the same day via
+>   `eval_*` is still pending (see §5 "Pending TODOs"). Application code + Prisma
+>   schema moved 2026-08-17; `MX_MFGIT_SSD_TEST` itself was synced the same day via
 >   `npx prisma db push --accept-data-loss`, after manually copying the 33
 >   rows that already had Visit data into `T_Supplier_EvaluationData` and
 >   verifying a 0-row diff (`db push` drops/adds columns, it does not move
@@ -1107,11 +1103,11 @@ The deployed FastAPI/LDAP service is verified against its source:
 >   **optional** (like TC&Cs / TTC&Cs / NSR / SDA) and is **not** part of the
 >   `selectedForDevelopment` gate, which stays `RFQ = Y && NDA = Y`.
 >
-> Applied to TEST with `npx prisma db push` and to **production** via
-> [`sql/2026-08-07_move_visit_tab_and_add_costmodel.sql`](sql/2026-08-07_move_visit_tab_and_add_costmodel.sql)
-> (idempotent — it adds both columns, backfills the new `TabVisit` from the old
-> Preliminary one for suppliers holding both satellite rows, then drops the old
-> column). Covered by `tests/integration/supplierEvalTabs.test.ts`.
+> Applied to TEST with `npx prisma db push`; now part of the
+> `sql/prod/01_create_tables.sql` baseline (the dated script backfilled the new
+> `TabVisit` from the old Preliminary one for suppliers holding both satellite
+> rows, then dropped the old column; it has since run and been removed from the
+> repo per `sql/README.md`'s policy). Covered by `tests/integration/supplierEvalTabs.test.ts`.
 
 - The service **does not return `objectGUID`**, so `adObjectId` is always `null` today
   (the field is retained for a future service revision).
@@ -1134,9 +1130,12 @@ There used to be a fifth role, `Guest` — least privilege, auto-assigned to eve
 new AD login. It has been retired: `authService.login`/`refresh` now deny
 **any** row whose role isn't one of the four above (see "Auth flow"), so a
 `Guest` row can no longer be created, and an existing one can no longer sign
-in. `Guest` rows and the `Guest` row in `C_Role` remain in the database
-untouched (see `sql/prod/*`, `prisma/seed.ts`) purely as historical data; an
-SSD can still promote one to a real role from User Management.
+in. Legacy `Guest` rows are a **TEST-only historical artifact** — no current
+seed path writes one: `sql/prod/04_seed_catalogs.sql` no longer inserts the
+`Guest` catalog value and `prisma/seed.ts` never did. Production
+(`MX_MFGIT_SSD`) does not exist yet and its baseline/seed never create a
+`Guest` row at all. An SSD can still promote a legacy `Guest` row to a real
+role from User Management.
 
 **Granting SSD is open to any SSD; taking it away is gated to one "Key
 User."** `createUser` and `updateUser` both allow `'SSD'` as a target role
@@ -1258,7 +1257,7 @@ prospect interest as writes.
 | | `GET /api/reports/weekly/latest[?commodityId]` | same, for the last 7 days ending today |
 | | `GET /api/reports/commodities` | `{id,name}[]` commodity catalog for the filter |
 | | `GET /api/reports/recent-activity[?limit]` | merged, newest-first feed of real stage moves (`SupplierHistoryEntry` where `toStageId IS NOT NULL`) and event creations (`AuditLog` where `action = 'EVENT_CREATED'`); structured data only, no formatted text/icon/color. `limit` defaults to 15, **400** above 50 or below 1. Not the `Notification` model — that is a per-user inbox, not a stable system feed |
-| Notifications | `GET /api/notifications` | **per-user** (`req.user.id`); `time` label computed from `createdAt` ('hace 1h'), plus `category` (the domain event — see below, `null` on pre-2026-08-07 rows, backfilled by `sql/2026-08-10_backfill_notification_category.sql` where the message pattern makes it unambiguous) and `createdAt` as an ISO instant (the panel sorts on it and derives the relative label from it; neither tab filters by age) |
+| Notifications | `GET /api/notifications` | **per-user** (`req.user.id`); `time` label computed from `createdAt` ('hace 1h'), plus `category` (the domain event — see below, `null` on pre-2026-08-07 rows, backfilled by a one-off script where the message pattern makes it unambiguous) and `createdAt` as an ISO instant (the panel sorts on it and derives the relative label from it; neither tab filters by age) |
 | | `PATCH /api/notifications/:id/read` / `POST /api/notifications/read-all` | scoped to the caller — read-all only touches the caller's rows; marking another user's notification returns **404** (ownership check) |
 | | `DELETE /api/notifications/:id` / `POST /api/notifications/delete` `{ids}` / `DELETE /api/notifications` | delete one / a selection / all — **caller-scoped**, same ownership rule as read: a row that is not the caller's is a **404**, never a 403, so the endpoint can't be used to probe for other users' ids. The batch form is **all-or-nothing** — one foreign id aborts it before anything is deleted. `POST` for the batch because the id list travels in a body |
 | Users | `GET /api/users` | **SSD only.** `{id, username, displayName, email, supervisorName, role}`, ordered by `displayName`. **Non-operational (legacy) rows are excluded** (see below) |
@@ -1271,7 +1270,7 @@ prospect interest as writes.
 typecheck; auth, tracker, RBAC, users and notifications are covered by integration/unit
 tests. Role-restricted endpoints **are now applied** (`requireRole` per router — see
 "Roles y control de acceso"). Notifications are **per-user and generated by real domain
-events** (see below). Still pending: file upload for `PipelineDocument.link`.
+events** (see below). Still pending: file upload for `TrackerDocument.link`.
 
 ### `POST /api/public/form-intake` — the external MS Form
 
@@ -1574,8 +1573,8 @@ site cannot forget to classify itself.
    re-seeding — by a one-off migration script (applied; no longer kept in this
    repo, see git log). **Events no longer carry a commodity:** the `Event.topCommodity`
    field was removed entirely (GSM confirmed an event has no commodity attribute) —
-   dropped from the model, DTO, API schema, seed and frontend, with the production
-   column removed by [`sql/2026-07-23_drop_event_topcommodity.sql`](sql/2026-07-23_drop_event_topcommodity.sql).
+   dropped from the model, DTO, API schema, seed and frontend, with the column
+   removed by a one-off migration script (applied; no longer kept in this repo).
 2. **Date-like fields stored as `NVarChar`** — many contract "dates" carry non-date
    values (`eop: '2031'`, `time: 'hace 1h'`, `'TBC'`), and the frontend expects the
    exact strings back. Only system timestamps (`createdAt`, token expiries) are real
@@ -1588,7 +1587,7 @@ site cannot forget to classify itself.
    comments and `supplierEvalTabsCompleted`
    (`competitiveness`/`fundamentals`/`visit`) assign them to Supplier Evaluation.
    The wire shape is unchanged; only the Prisma model changed (see the schema
-   change below and `backend/DEBT.md` entry 1).
+   change below; the `eval_*` wire rename itself is still pending — §5).
 4. **Backward stage moves are blocked.** `moveSupplierToStage` compares
    `stageIndex(newStage)` against the supplier's current stage and rejects the
    move with a `BusinessRuleError` if the target is earlier in the tracker.
@@ -1743,6 +1742,10 @@ decisión de esquema fuera del alcance de esta tarea.
 
 ## 5. Pending TODOs
 
+This is the single register of what is still open — there is no separate debt
+file. Loose `TODO` comments in the code are not a third place; fold any new one
+into this list instead.
+
 - **Supplier origin is inferred from the folio prefix, not stored.** `T_Supplier`
   has no `Origin` column, so `domain/supplierOrigin.ts` decides whether a row came
   from the Excel migration by testing its folio for the `XL-` prefix that
@@ -1751,84 +1754,43 @@ decisión de esquema fuera del alcance de esta tarea.
   collide — but it makes a display string load-bearing for a business rule: the
   external-form gate exemption and the `isExcelMigrated` DTO field both hang off
   it, and a folio ever being renumbered or reformatted would silently change which
-  suppliers are exempt. **After go-live this should become a real `Origin` column
-  on `T_Supplier`** (`APP` | `EXCEL_IMPORT` | …), backfilled from the current
+  suppliers are exempt. **This should become a real `Origin` column on
+  `T_Supplier`** (`APP` | `EXCEL_IMPORT` | …), backfilled from the current
   prefixes. The rule is deliberately isolated in that one module so the migration
   is a single-file change with no caller touched.
-- **Deliberate technical debt register:** see [`backend/DEBT.md`](DEBT.md). It
-  tracks shortcuts taken for the TEST phase that must be resolved before —
-  or at — promotion to the production database `MX_MFGIT_SSD`; currently six
-  entries: the Visit-tab columns now living on `T_Supplier_EvaluationData` in
-  application code (Part A, done) but still keyed under their `prelim_*` wire
-  names and not yet migrated in the physical `MX_MFGIT_SSD_TEST`/`MX_MFGIT_SSD`
-  data (Part B, pending), blacklisted suppliers having no way back into the
-  pipeline, B2B scheduling now existing both on `T_Event_Prospect` and on
-  `T_Event_B2BMeeting`, the two security issues in the external FastAPI/LDAP
-  service, the open question of whether a prospect → `Supplier` conversion must
-  satisfy the external-form gate, and the dead
-  `T_Supplier_ParkingData.DaysElapsed` column — **this last one is now resolved
-  in code** (the column is gone from `schema.prisma`, `sql/prod/`, the mapper and
-  the seed; see §"`DaysElapsed` is now dead" below), so `DEBT.md` entry 6 still
-  needs to be closed there.
-
-  **This section and `DEBT.md` are one register, not two.** Pending items that
-  describe a decision someone still has to make live in `DEBT.md` with their
-  reasoning; this list keeps the running history of what has already been
-  resolved. Loose `TODO` comments in the code are not a third place — the four
-  that existed were folded into `DEBT.md` entries 4–6.
+- **Visit-tab wire rename still pending.** The Visit-tab data columns moved to
+  `T_Supplier_EvaluationData` in application code and the schema (§4, decision 3),
+  but they still ride the wire under their old `prelim_*` names instead of
+  `eval_*` — the rename needs a coordinated frontend + backend change and hasn't
+  been scheduled.
+- **Blacklisted suppliers have no way back into the tracker.** Like `Completed`
+  (§4, decision 5), there is no administrative override to un-blacklist a
+  supplier. If needed, it should be a separate role-guarded endpoint with an
+  audit entry, not a relaxation of the existing terminal-state rule.
+- **B2B scheduling exists on two unrelated models.** `T_Event_Prospect` carries
+  its own `b2bScheduled`/`b2bDateTime`/`b2bLocation` columns (`PATCH
+  .../prospects/:prospectId/b2b`, §2.0b), while actual suppliers schedule a B2B
+  through the separate `T_Event_B2BMeeting` table (`trackerService.promoteToB2B`).
+  The two have never been reconciled into one model or code path.
 - **Prospects are backend-only so far** (§2.0b). Three things are deliberately
   not built yet, each as its own change: **no notifications** fire on an import,
   an interest mark or a scheduled B2B; **no conversion** turns a prospect into a
   real `Supplier` (whether that path must reuse `hasExternalFormData` as its
-  precondition is an open decision — `DEBT.md` entry 5); and **no frontend** calls
-  these endpoints, though the Excel parsing utilities the import modal will use
-  already exist client-side (frontend/README.md → *Prospect Excel template &
-  parser*).
+  precondition is still an open decision); and **no frontend** calls these
+  endpoints, though the Excel parsing utilities the import modal will use already
+  exist client-side (frontend/README.md → *Prospect Excel template & parser*).
 - **FastAPI/LDAP service — 2 known security issues (Leo's service, NOT this repo, by scope):**
   1. LDAP traffic on **port 389 unencrypted** (no LDAPS/StartTLS).
   2. **`API_KEY` hardcoded** in the service's `config.py`.
-  Registered with their resolution path as [`DEBT.md`](DEBT.md) entry 4. (The former
-  "`requirements.txt` unpinned" item **no longer applies** — the deployed service ships
-  pinned versions.)
-- ~~Role → permission matrix undefined~~ — **partially applied.** `requireRole()` guards
-  each router (see "Roles y control de acceso"): `SDE` is read-only (read gate vs. write
-  gate). **PM and Buyer remain operationally identical** — a deliberate, permanent
-  decision; there is no finer field/activity permission model or per-commodity
-  notification targeting planned.
-- ~~Admin flow to assign `appRole`~~ — **done.** SSD users manage roles via `/api/users`
-  (pre-provision by email, patch role, delete; role must be one of `ASSIGNABLE_ROLES`).
-  Access is closed: login no longer creates a row for an unregistered AD credential (see
-  "Auth flow"), so there is no least-privilege default role any more.
-- ~~`daysInStage` is still a frozen seeded counter~~ — **done.** It is now derived
-  from the stage anchor dates and re-persisted on every read, exactly like
-  `sla`/`globalSla`/`daysSinceParkingLot` (§2.1), for **all 5 active stages** —
-  `Supplier.StageEnteredAt` is the generic anchor that unblocked the three stages
-  without a satellite date. The two root causes of the staleness were fixed with
-  it: the seed never populated `StageEnteredAt` (it does now, from the last
-  history entry or the current stage's own date), and neither did the Excel import
-  (`import-rest.ts`'s backfill now writes it, and
-  [`data-import/backfill-stage-entered-at.ts`](data-import/backfill-stage-entered-at.ts)
-  is the one-time catch-up for the rows imported before that — §7).
-  **`T_Supplier_ParkingData.DaysElapsed` was dead and is now dropped**: nothing
-  wrote it, and the frontend card had already stopped preferring it over
-  `daysInStage`, so it only ever rendered a number frozen at seed time. The column
-  is gone from `prisma/schema.prisma`, from the production baseline
-  (`sql/prod/01_create_tables.sql`), from `supplierMapper` — so the API no longer
-  returns `parkingDaysElapsed` — and from `prisma/seed.ts`. `parkingDaysElapsed`
-  is additionally **rejected by name** in `suppliersService.updateSupplier`: the
-  generic `parking*` prefix would otherwise have routed it into the Prisma upsert
-  and answered 500, where a stale client now gets the same 400 as any other
-  non-patchable key. This closes what [`DEBT.md`](DEBT.md) entry 6 asked for,
-  minus its step 3 — no dated `DROP COLUMN` script was added because the loose
-  `backend/sql/*.sql` scripts are being retired in favour of the `sql/prod/`
-  baseline.
-- ~~Notifications are global and not generated by domain events~~ — **done for domain
-  events.** They are now **per-user** and generated by `notifyTeam` on supplier
-  create/edit, stage move, blacklist, event create/edit, strategy save and MRL
-  create/edit/delete — fanned out to **every user except the actor**. The demo set is **no
-  longer seeded**. SLA-breach notifications specifically are still not generated — the
-  daily job added in §2.1 only persists the derived colour, it does not notify anyone
-  when a supplier crosses a threshold.
+  (The former "`requirements.txt` unpinned" item **no longer applies** — the
+  deployed service ships pinned versions.)
+- **No finer permission model planned.** `PM` and `Buyer` are deliberately kept
+  operationally identical beyond the two named write exceptions (notes, prospect
+  interest — see "Roles y control de acceso"); there is no field/activity-level
+  permission model or per-commodity notification targeting planned.
+- **SLA-breach notifications are not generated.** The daily SLA sync job (§2.1)
+  only persists the derived colour; it does not notify anyone when a supplier
+  crosses a threshold.
 - **Seed rows have inconsistent SLA inputs.** The demo data is anchored to dates from
   early 2026 while its `daysInStage` values describe a "today" around April — e.g.
   `SSD-2026-006` says `daysInStage: 28` but has been parked since `2026-03-15`. The
@@ -1842,15 +1804,8 @@ decisión de esquema fuera del alcance de esta tarea.
   `TrackerSupplierDetail.tsx` (3 137 lines), whose blacklist/complete/delete paths
   `splice`/`push` the demo arrays and need to call
   `trackerService.blacklistSupplier` / `moveSupplierToStage` and refetch instead.
-- ~~Commodity catalog vs. demo data mismatch~~ — **resolved.** The demo data no
-  longer contains bare `'Plastics'` or `'E-Mechanical Components'`; every value in
-  `backend/prisma/fixtures/*.ts` is a valid entry of the 36-value catalog. Verified by a
-  clean `npm run seed` against `MX_MFGIT_SSD_TEST` (it throws
-  `Commodity not in catalog` otherwise). The former `Event.topCommodity` free-text
-  field (which never matched the catalog) has since been **removed entirely** (see
-  design decision 1), so there is no longer an event-side commodity to reconcile.
-- Integration tests still run against a mocked Prisma layer (DI), not a real
-  database — this was originally because no SQL Server was reachable in the dev
+- **Integration tests still run against a mocked Prisma layer (DI), not a real
+  database** — this was originally because no SQL Server was reachable in the dev
   environment (TCP disabled, no admin rights); that connectivity blocker is now
   resolved (see §1), but the test suite has not yet been switched to run against a
   live test database. Add a test database + `prisma db push` to CI for full
@@ -1858,206 +1813,32 @@ decisión de esquema fuera del alcance de esta tarea.
 
 ## 6. Test summary
 
-`npm test` → **605 passing** (vitest). On Windows, run it from a path with an
-uppercase drive letter (`C:\…`). From Git Bash's `/c/…` the cwd is `c:/…` and
-vitest reports "No test suite found" for every file.
-`tests/unit/slaSyncJob.test.ts` (§2.1) covers the daily persistence job in
-isolation: it persists only the rows whose derived SLA disagrees with what's
-stored, queries (and skips) by `status: ACTIVE` only, makes no catalog lookup or
-write when every row already agrees, and the overlap guard
-(`createSlaSyncRunner`) returns `null` for a run started while a previous one is
-still awaiting its query rather than starting a second one.
-`tests/integration/sla.test.ts` was split into a read describe block (plain GETs
-only ever compute in memory — `mock.supplier.update` is never called) and a
-write describe block (`PATCH`/`move` still persist, unchanged), and
-`tests/integration/supplierListPayload.test.ts` adds a check that every list GET
-performs **zero** `supplier.update`/`$transaction` calls even against a row whose
-stored SLA is stale. `frontend/tests/apiCache.test.ts` adds the GET-in-flight-
-during-a-clear race: a mutation's `clearApiCache()` must not let a slower,
-already-in-flight (pre-mutation) GET response repopulate the cache afterwards.
-`tests/integration/supplierListPayload.test.ts` (§2.0c) checks every supplier list
-route: the query uses the list include (no documents, notes, history, parts or
-commercialInfo, and prelimParts narrowed to `take: 1`), and the response has no
-`LIST_OMITTED_FIELDS` even when the row carries that data. It also checks that
-both detail routes still load and return notes, history, documents and parts,
-and that `prelim_hasParts`/`prelim_firstPartNumber` agree between the two
-shapes. `tests/integration/users.test.ts` now also covers the
-Key User rules: a non-Key-User SSD may grant/promote `'SSD'` but gets **403** demoting or
-deleting an existing SSD; the Key User (`SSD_KEY_USER_EMAIL`) can demote/delete another SSD
-but gets **403** on themselves; with the env var unset, nobody can demote/delete an SSD;
-`displayName` edits validate non-empty/trimmed/max length and work on any row. `tests/unit/textValidation.test.ts` covers the
-shared `assertMeaningfulText` rule (empty / short / long / every junk value
-case-insensitively / accepts normal text), and the tracker/notes suites were
-extended for the mandatory stage-change note and the structured history columns.
-`tests/unit/reportsRules.test.ts` covers the Reports module: `createSupplier` writes
-exactly one birth history entry with `fromStage` null and `toStage` = initial stage
-(the §2.2 foundation); `getStageSnapshot` shows a supplier created before the date in
-its initial stage, excludes one created after, takes only the latest stage-bearing
-entry per supplier, honours the `commodityId` filter, breaks Intelex Handoff into
-`levelCounts`, **derives those levels as of the snapshot date** (the same supplier
-reads L0 on a April date and L3 on a June one) and selects the Real columns rather
-than `currentLevel`; `getWeeklyDiff` lists a
-transition with its from/to stages and note, excludes non-transition history via the
-`toStageId not null` where-clause, maps notes to a real `createdAt` instant over a UTC
-day window, and filters movements + notes by `commodityId`. Beyond the
-SLA/tracker/notes/auth suites below, the RBAC + user-admin + notification work added:
+`npm test` → **594 passing, 32 test files** (vitest). On Windows, run it from a
+path with an uppercase drive letter (`C:\…`). From Git Bash's `/c/…` the cwd is
+`c:/…` and vitest reports "No test suite found" for every file.
 
-- `tests/integration/auth.test.ts` also covers the **real LDAP contract** (`200` +
-  `success:false` = invalid, `netid` identity, `adObjectId` null, empty-string netid falling
-  back, `LDAP service unreachable` on network error) and the **closed-access gate**: a
-  valid AD credential with no matching `C_User` row, or one whose role isn't operational
-  (a legacy row), is denied with the exact same `401`/body as a wrong password (asserted
-  for equality), never creates or updates a row, and is audited as `LOGIN_DENIED`. It
-  resolves existing users by `username` then **by email** — a pre-provisioned `pending:`
-  user is **claimed by email on first login**, its real netid stamped onto `username`, its
-  role kept. `refresh` re-checks the role on every call, so a session whose role was
-  downgraded to non-operational is denied before `refreshExpiresDays` elapses.
-- `tests/integration/rbac.test.ts` — every guarded router (incl. the read-only
-  `/api/reports/weekly/latest`) returns **200 for `SSD`**;
-  read-only **`SDE` gets 200 on GET but 403 on POST** in the operational modules;
-  `/api/users` is SSD-only.
-- `tests/unit/notificationsRules.test.ts` — the **fan-out audience**: `notifyTeam` excludes
-  the actor *in the where-clause* (`{ NOT: { id } }`), targets all four operational roles
-  (PM/Buyer/SDE included), writes exactly one row per remaining
-  recipient, writes none when the actor is the only recipient, and trims `Message`/`Link`
-  to the column limits;
-  `summarizeChangedFields` caps a long field list with *"y N más"*. Then the **write paths
-  that notify** (`domain events that notify`): a four-field supplier edit is **one** row per
-  recipient carrying all four labels — not four rows — the editor is never among the
-  recipients, the message uses the post-rename supplier name and the singular *"1 campo"*,
-  and an empty patch / a derived-Intelex-only patch notifies nobody; the strategy
-  by-commodity upsert fires one `strategy_updated` naming the commodity and the years
-  (none when no year is set);
-  MRL create/update/delete fire their own category, with the update listing the changed
-  fields (volumes expanded per year) and the delete being a `warning` linking to the list.
-  Plus `listNotifications`/`markAllNotificationsRead` scoped to the requesting `userId`;
-  cross-user `markNotificationRead` is a 404; the **category** round-trip (persisted
-  *alongside* the severity, not instead of it; returned by both `listNotifications` and
-  `markNotificationRead`; `null` for pre-column rows, which still come back); and the
-  **delete ownership** rule (another user's row and a non-existent id are the same 404; one
-  foreign id in a batch deletes **nothing**; an empty selection is a 400 rather than a
-  silent delete-everything; `deleteAllNotifications` filters by `userId`).
-- `tests/unit/formIntakeMapper.test.ts` (61 tests) — the pure MS Forms conversions (§3),
-  no Prisma: the "not sure" commodity answer → `PENDING_GSM_COMMODITY` (case- and
-  whitespace-insensitively, blank included) while every other value passes through so a
-  typo still becomes `createSupplier`'s own 400; every `EMPLOYEE_RANGES` label → its Int
-  lower bound, **including a label retyped with a plain hyphen** instead of an en dash, and
-  `undefined` (never a rejection) for an unrecognisable one; amount+unit joining, and its
-  `''` when there is no amount; and `fitColumn` **rejecting** an over-long joined string
-  with a 400 that names the field, accepting one sitting exactly on the limit. Plus the
-  whole-payload split: core vs. profile, `fullName`/`productCategory` defaults, blanks
-  dropped but `false` kept, and no mapping for "Main manufacturing process". Plus the
-  three conversions added 2026-08-24: `yearsInMexico` (an Int as-is, "26 Years" → 26,
-  an unparseable answer → `undefined`), `automotivePercentForMarket` (kept for `Mixed`,
-  dropped for every other market), and each branch of the derived
-  `deriveExportCapability` — including "neither question answered → the key is absent".
-- `tests/unit/formIntakeRules.test.ts` (25 tests) — the secret comparison (equal-length
-  mismatch, **different-length mismatch returning `false` rather than throwing**, the
-  503/401 split, a repeated header) and `intakeSupplier`'s routing against a mock Prisma:
-  Recommendation → Parking Lot with the recommendation satellite and no event link; a
-  matching event name → the `EventSupplierEntry` link with `addSupplierToEvent`'s exact
-  defaults; a non-matching one → still created, in Scouting Event, with the string on
-  `ScoutingInput` and a `warning` notification quoting it verbatim *alongside* the ordinary
-  create notification; a DUNS already on file → no create, no notification, and the event is
-  not even resolved; and a failing profile PATCH still answering "created" while logging and
-  notifying.
-- `tests/integration/formIntake.test.ts` (34 tests) — the endpoint over HTTP with
-  `AUTH_OPTIONAL=false`, so every 201 is also proof it sits **above** the `authenticate()`
-  mount: 201 `{id, folio}` with no JWT, 401 (missing/wrong key) and 503 (unset secret) both
-  leaving `supplier.create` untouched, the ZodError 400 shape for a missing field / wrong
-  type / unknown `entrySource` / `Event` with no `eventName` / an answer wider than its
-  column, the 400 naming `annualRevenue`, unknown keys ignored, and the 409 carrying the
-  existing id and folio. Plus the fifteen profile answers added 2026-08-24: a full payload
-  landing every one of them in its satellite table on **both** `entrySource` branches, the
-  same payload with all fifteen absent still answering 201, the automotive percentage
-  dropped against a non-`Mixed` market, both derived values of `exportCapability` (and its
-  absence when neither export question was answered), and the 400s for a percentage outside
-  0–100 or a years-in-Mexico past 150. Plus Q34 as a single value: each of the three
-  `immexAnswer` labels reaching its own `FK_ImmexStatus` id against the **whole** catalog
-  (so a wrong mapping picks a wrong id rather than none), the 400 naming the field when the
-  answer is outside the three — `'In Plan'` is the catalog name, not a Form answer — and the
-  retired `hasIMMEX`/`planIMMEX` pair now being stripped as unknown keys rather than
-  writing a status nobody chose.
-- `tests/integration/users.test.ts` — full `/api/users` CRUD incl. the **Key User** rules for
-  demoting/deleting an SSD (both PATCH and DELETE, see "Roles y control de acceso"), 409 on
-  duplicate, 400 on bad email/role/displayName.
-- `tests/unit/eventProspectsRules.test.ts` (15 tests) — the pure prospect rules (§2.0b),
-  no Prisma: `normalizeCompanyName` trims and collapses tabs/newlines/runs (and reduces a
-  whitespace-only cell to `''`, which the import drops); `interestDeadline` picks the
-  earlier limit **in both directions** (an event 9 days out is capped by the event, one 30
-  days out by the 14-day window), crosses a month boundary and a leap-year February,
-  accepts a full ISO instant for the import date (that is what the column stores), and is
-  `null` for garbage — including a date the calendar does not have (`2026-02-30`), which
-  must not roll forward. `isValidB2bDateTime` accepts `2026-08-20T14:30` and rejects a
-  bare date, month 13, Feb 30, hour 25, minute 60 and anything not exactly that format.
-  The interest **ownership** rules (409/403) live in the service and are not covered here.
-- `tests/unit/intelexEfficiency.test.ts` (20 tests) — the stepped scale at **every
-  branch boundary** (delay −10/0/5/6/15/16/25/26 and far beyond), that it stays
-  gradual in between (ten consecutive delays, strictly falling, never 0 or 1 — the
-  bug it replaced), null for a missing/unparseable date, and an ISO instant read
-  day-first. `calcIntelexGlobalEfficiency` averages only the scored levels
-  (**nulls skipped, not zeroes**) and is null when none is. Plus persistence through
-  `updateSupplier`: a level scored from its own pair with the stored row filling the
-  other half, recomputation on an **Expected-only** patch, a level cleared back to
-  null when a date is removed, client-sent efficiencies ignored, and no recompute
-  (nor read of the stored row) when the patch touches no Intelex date.
+No live database is used: Prisma is injected/mocked throughout (dependency
+injection), so the suite needs no `DATABASE_URL` and no running SQL Server.
 
-Earlier suites (verified 2026-07-16):
+- **`tests/unit/*`** — pure business-rule functions with no Prisma at all:
+  SLA thresholds and anchor precedence (§2.1), stage transitions and the
+  mandatory stage-change note, notes/blacklist text validation, Reports'
+  snapshot/weekly-diff rules (§2.2), the Intelex level sequence/phase/tab-
+  completion/efficiency derivations (§2.2b–d), the notification fan-out and
+  category mapping, prospect rules (§2.0b), the MS Forms field conversions and
+  secret comparison (§3), the Excel import's normalization functions (§7), and
+  catalog/confidence-level mapping.
+- **`tests/integration/*`** — the HTTP surface via supertest against the app
+  factory with a mocked Prisma client: auth (mock + real LDAP contract,
+  closed-access gate), RBAC per role across every guarded router, tracker
+  moves/blacklist/sub-status, the supplier list vs. detail payload shapes
+  (§2.0c, including that list reads never call `supplier.update`), SLA
+  persistence on writes only, users CRUD and the Key User rules, notifications
+  ownership/delete rules, the public form-intake endpoint, and gzip
+  compression.
 
-- `tests/unit/slaRules.test.ts` (38 tests) — the pure threshold functions at their
-  exact boundaries (24/25/29/30 Parking, 49/50/59/60 Preliminary, 74/75/89/90
-  global), no colour invented for the three stages without a confirmed limit,
-  `daysSince` (floors future dates at 0, null for absent/unparseable like `'TBC'`),
-  and `resolveSla` anchor precedence vs. the stored-counter fallback. Plus the
-  **live `daysInStage`** (§2.1): its anchor chain per stage (Scouting →
-  `stageEnteredAt` then `onboardingDate`; Supplier Evaluation → `stageEnteredAt`
-  only; Intelex → record-creation date first), that Parking/Preliminary keep their
-  satellite date ahead of `stageEnteredAt` **so no colour moves**, that an
-  unparseable anchor falls through like a null one, and that terminal stages stay
-  on their frozen counter.
-- `tests/integration/sla.test.ts` (13 tests) — `FK_Sla`/`FK_GlobalSla` and the day
-  counters actually persisted over HTTP: stale green → red at 30 days parked, the
-  25-day boundary, no write when already correct (idempotent reads), stage and
-  global colours resolved from different anchors, fallback to the stored
-  `daysInStage`, stages without a threshold left alone, blacklisted rows frozen,
-  and recalculation on create / patch / stage move. Two cover the frozen-counter
-  fix specifically: a **Supplier Evaluation** row whose `daysInStage` refreshes
-  from `stageEnteredAt` **without** gaining a colour, and an **Intelex Handoff**
-  row counted from its record-creation date.
-- `tests/unit/trackerRules.test.ts` — stage transitions (unknown stage,
-  blacklisted / completed immovable, backward moves rejected, Completed only from
-  Intelex Handoff, satellite creation), the **mandatory stage-change note**
-  (missing/junk note rejected before any DB access; valid note stamps
-  `stageEnteredAt`, structured `fromStageId`/`toStageId`, and a real
-  destination-tagged `SupplierNote`), blacklist reason mandatory **and** junk
-  rejected (`"na"`), double-blacklist, No Go auto-blacklist (reason validated
-  before any write), Go doesn't blacklist, delete only in Scouting Event.
-- `tests/unit/notesRules.test.ts` — stage tagging, empty **and short/junk** text
-  (shared `assertMeaningfulText` rule), author-only edit/delete, cross-supplier
-  note 404.
-- `tests/integration/auth.test.ts` (12 tests) — login success (upsert + hashed refresh
-  token), existing-user update, wrong password 401, unknown user 401, missing field
-  400, `/me` with valid/invalid token, refresh rotation/expiry, logout idempotency.
-- `tests/integration/tracker.test.ts` (12 tests) — stage-config, flat DTO contract
-  over HTTP, move/blacklist/substatus validation codes (400/404/409), strict-auth 401,
-  demo-user attribution with `AUTH_OPTIONAL=true`.
-- `tests/unit/catalogMapping.test.ts` (13 tests) — the two catalog translations
-  (`services/catalogMapping.ts`): `immexNameFromAnswer` on each of Q34's three answers,
-  that it covers every wire answer and maps them to **distinct** catalog values (the
-  property the old `hasIMMEX`/`planIMMEX` pair could not have — four combinations for
-  three answers), and that it never produces `'TBC'`; plus `normalizeConfidence`'s
-  aliases and its `TBD` fallback.
-- `tests/integration/immexAnswer.test.ts` (12 tests) — Q34 on the in-app contract, both
-  directions: `PATCH` resolving each answer to its own `FK_ImmexStatus` (including over
-  the create branch's `'No'` default), the 400 on a value outside the three **before any
-  write**, the retired boolean pair now failing loudly as unroutable keys, and an omitted
-  answer leaving the FK alone; `GET` returning the catalog name in `immexStatus`, `null`
-  with no `CommercialInfo`, and neither `hasIMMEX` nor `planIMMEX` in any form.
-- `tests/unit/dataImportNormalize.test.ts` (34 tests) — the pure functions behind the
-  Excel importer (§7): name normalization/dedup key, commodity mapping (aliases,
-  aggregated→placeholder, unmapped incident), safe truncation, integer/year extraction
-  from prose, Excel-date parsing, IMMEX/Y-N/sub-status normalization, buyer/event aliases
-  and stage resolution (blacklist-wins, most-advanced-reached, never Completed).
+The frontend's own `tests/apiCache.test.ts` (see frontend/README.md) covers the
+GET-in-flight-during-a-clear race for the API response cache.
 
 ---
 

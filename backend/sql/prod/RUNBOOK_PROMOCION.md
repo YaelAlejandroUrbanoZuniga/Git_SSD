@@ -81,7 +81,7 @@ proveedores, eventos y estrategia con datos ficticios.
 
 | # | Script | Qué hace |
 |---|---|---|
-| 5 | `04_seed_catalogs.sql` | 9 catálogos: 37 commodities, 7 etapas, 5 roles, etc. |
+| 5 | `04_seed_catalogs.sql` | 9 catálogos: 37 commodities, 7 etapas, 4 roles, etc. |
 | 6 | `05_seed_users.sql` | 21 usuarios reales, pre-aprovisionados por correo |
 
 Ambos son idempotentes y se saltan lo que ya exista, así que correr A y luego B no
@@ -89,8 +89,9 @@ rompe nada — pero mantener dos rutas es exactamente lo que desincronizó la ve
 anterior de estos scripts. Documentar cuál se usó.
 
 **Verificación:** correr `06_verify_schema.sql` completo. Todo debe decir `OK`.
-Especial atención a las tres verificaciones críticas de la sección 3: `Guest` en
-`C_Role`, el placeholder `TBD -- Pending GSM` en `C_Commodity`, y el orden
+Especial atención a las verificaciones críticas de la sección 3: los 4 `APP_ROLES`
+en `C_Role` (sin el rol `Guest` retirado, y sin ningún `C_User` asignado a él), el
+placeholder `TBD -- Pending GSM` en `C_Commodity`, y el orden
 *Subcategoría -- Categoría* de los commodities.
 
 ---

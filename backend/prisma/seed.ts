@@ -145,7 +145,6 @@ export async function seedSupplier(prisma: PrismaClient, s: AnySupplier, ids: Ca
       scoutingInput: s.scoutingInput,
       daysInStage: s.daysInStage,
       daysSinceParkingLot: s.daysSinceParkingLot,
-      docsPercent: s.docsPercent,
       slaId: ids.sla.get(s.sla)!,
       globalSlaId: s.globalSla ? ids.sla.get(s.globalSla) : null,
       subStatusId: s.subStatus ? ids.subStatus.get(s.subStatus) : null,

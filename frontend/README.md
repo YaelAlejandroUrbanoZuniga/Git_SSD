@@ -1122,9 +1122,9 @@ tab, `intelex_currentLevel`), and the tab-completion booleans themselves.
 > unchanged. Whether any field becomes mandatory is a separate, still-open GSM
 > decision.
 
-`docsPercent`, which still travels from the backend, is **not** what this reads;
-it is a legacy column and nothing on the card consumes it. `getDocsBarColor`
-(≥75 green, ≥50 amber, else red) is unchanged and still colours the bar.
+`getDocsBarColor` (≥75 green, ≥50 amber, else red) derives its percentage from
+`documents`/field completion, not from a stored column — the dead column it
+used to ignore was dropped (see backend/sql/CAMBIOS_ESQUEMA.md).
 
 ## Loading, empty and KPI states — Nexteer UI v4 shared components
 

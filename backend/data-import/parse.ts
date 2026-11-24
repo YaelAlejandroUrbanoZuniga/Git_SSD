@@ -231,7 +231,7 @@ function emptySupplier(): Record<string, unknown> {
     id: null, folio: null, name: '', stage: 'Scouting Event', scoutingPhase: 'Identified',
     entrySource: 'Recommendation', commodity: PENDING_GSM, productCategory: 'Direct',
     productType: '', country: '', manufacturingAddress: '', buyer: '', scoutingInput: '',
-    daysInStage: 0, daysSinceParkingLot: null, docsPercent: 0, sla: 'green', globalSla: null,
+    daysInStage: 0, daysSinceParkingLot: null, sla: 'green', globalSla: null,
     subStatus: null,
     fullName: '', dunsNumber: '', taxIdNumber: null, recommendedBy: null, recommenderDept: null,
     companyType: '', foundedYear: 0, headquarters: '', website: '', phone: '', contactEmail: '',

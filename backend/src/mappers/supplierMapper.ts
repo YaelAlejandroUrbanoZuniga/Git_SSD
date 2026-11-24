@@ -121,7 +121,6 @@ export function toSupplierListDTO(s: SupplierListRow): Record<string, unknown> {
     scoutingInput: s.scoutingInput,
     daysInStage: s.daysInStage,
     daysSinceParkingLot: s.daysSinceParkingLot,
-    docsPercent: s.docsPercent,
     sla: s.sla.name,
     globalSla: s.globalSla?.name ?? null,
     subStatus: s.subStatus?.name ?? null,

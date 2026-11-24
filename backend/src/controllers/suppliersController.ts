@@ -81,7 +81,6 @@ const updateSchema = z
     scoutingInput: text(200),
     daysInStage: int,
     daysSinceParkingLot: intOrNull,
-    docsPercent: int,
     onboardingDate: text(30),
     preEvalStartDate: textOrNull(30),
     initialQuoteSubmitted: bool,

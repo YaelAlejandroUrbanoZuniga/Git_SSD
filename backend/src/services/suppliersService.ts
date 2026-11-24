@@ -284,7 +284,7 @@ export async function createSupplier(
 const SUPPLIER_FIELDS = new Set([
   'name', 'scoutingPhase', 'productType', 'country',
   'manufacturingAddress', 'buyer', 'scoutingInput', 'daysInStage',
-  'daysSinceParkingLot', 'docsPercent',
+  'daysSinceParkingLot',
   'onboardingDate', 'preEvalStartDate', 'initialQuoteSubmitted', 'qadPrice',
   'savingExpected', 'tooling', 'selectedForDevelopment',
   'investigateRecordNumber', 'intelexDate',

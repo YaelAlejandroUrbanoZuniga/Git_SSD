@@ -372,3 +372,35 @@ en el wire (`cost` vs `prelim_costModel`) para no confundirlos.
 
 Igual que `FK_ConfidenceLevel` en la misma tabla: no bloquea el guardado del
 tab Competitiveness. Guardar el tab con `Cost` vacío persiste `NULL`.
+
+---
+
+## 2026-11-24 — `DocsPercent` en `T_Supplier` (columna eliminada)
+
+**Script:** [`2026-11-24_drop_supplier_docspercent.sql`](2026-11-24_drop_supplier_docspercent.sql)
+**Prisma model:** `Supplier.docsPercent` eliminado de `prisma/schema.prisma`
+
+### Qué se eliminó
+
+Una columna, `T_Supplier.DocsPercent` (`INT NOT NULL DEFAULT 0`), junto con su
+default constraint (`DF_T_Supplier_DocsPercent` en el baseline de `prod/`).
+Ninguna otra columna ni tabla se tocó.
+
+### Por qué
+
+Era una columna muerta: se escribía como `0` en cada alta, se aceptaba en el
+PATCH y viajaba en el DTO, pero nada la mostraba ni la usaba en ningún
+cálculo. La barra de avance de documentos que parecía depender de ella
+(`getDocsBarColor` en el frontend) en realidad colorea el porcentaje que
+devuelve `getInfoCompletionPercent`, calculado a partir de los campos
+capturados en cada etapa — no de esta columna. Ver `frontend/README.md`.
+
+### Alcance del script SQL
+
+`MX_MFGIT_SSD` (producción) todavía no existe, así que el baseline
+(`sql/prod/01_create_tables.sql`, `sql/prod/06_verify_schema.sql`) ya nace sin
+la columna. `2026-11-24_drop_supplier_docspercent.sql` existe solo para traer
+a `MX_MFGIT_SSD_TEST` (que sí tiene la columna, creada por `prisma db push`) a
+la misma forma. Es idempotente y resuelve el nombre del default constraint en
+tiempo de ejecución contra `sys.default_constraints`, porque `prisma db push`
+no nombra esa clase de constraints como lo hace el baseline manual.

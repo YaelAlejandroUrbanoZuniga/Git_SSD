@@ -152,7 +152,6 @@ export function fakeSupplierRow(params: FakeSupplierParams = {}): SupplierWithRe
     scoutingInput: 'Test Event 2026',
     daysInStage: params.daysInStage ?? 3,
     daysSinceParkingLot: params.daysSinceParkingLot ?? null,
-    docsPercent: 0,
     slaId: sla.id,
     sla,
     globalSlaId: globalSla?.id ?? null,

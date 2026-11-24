@@ -234,7 +234,6 @@ BEGIN
         [ScoutingInput] NVARCHAR(200) NOT NULL,
         [DaysInStage] INT NOT NULL CONSTRAINT [DF_T_Supplier_DaysInStage] DEFAULT 0,
         [DaysSinceParkingLot] INT NULL,
-        [DocsPercent] INT NOT NULL CONSTRAINT [DF_T_Supplier_DocsPercent] DEFAULT 0,
         [FK_Sla] INT NOT NULL,
         [FK_GlobalSla] INT NULL,
         [FK_SubStatus] INT NULL,

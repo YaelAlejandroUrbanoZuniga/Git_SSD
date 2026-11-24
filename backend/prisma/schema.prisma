@@ -77,7 +77,6 @@ model Supplier {
 
   daysInStage         Int        @default(0) @map("DaysInStage")
   daysSinceParkingLot Int?       @map("DaysSinceParkingLot")
-  docsPercent         Int        @default(0) @map("DocsPercent")
   slaId               Int        @map("FK_Sla")
   sla                 Sla        @relation("SupplierSla", fields: [slaId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   globalSlaId         Int?       @map("FK_GlobalSla")

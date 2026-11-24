@@ -15,7 +15,11 @@
    Si el modelo cambia, actualizar los números de este script en el mismo
    commit que el cambio de esquema.
 
-   Última actualización: 2026-08-31 — 461 → 462 columnas, por [Cost] en
+   Última actualización: 2026-11-24 — 462 → 461 columnas, por el drop de
+   [DocsPercent] en T_Supplier (columna muerta, nunca mostrada ni usada en
+   cálculo alguno — ver ../CAMBIOS_ESQUEMA.md). El número de tablas, PKs, FKs
+   e índices no cambió.
+   Anterior: 2026-08-31 — 461 → 462 columnas, por [Cost] en
    T_Supplier_PrelimPart. El número de tablas, PKs, FKs e índices no cambió:
    es una columna de texto simple, sin FK ni índice, sobre una tabla
    existente.
@@ -37,7 +41,7 @@ GO
 WITH expected AS (
     SELECT * FROM (VALUES
         ('Tablas',            36, (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0)),
-        ('Columnas',         462, (SELECT COUNT(*) FROM sys.columns c
+        ('Columnas',         461, (SELECT COUNT(*) FROM sys.columns c
                                    JOIN sys.tables t ON t.object_id = c.object_id
                                    WHERE t.is_ms_shipped = 0)),
         ('Llaves primarias',  36, (SELECT COUNT(*) FROM sys.key_constraints WHERE type = 'PK')),

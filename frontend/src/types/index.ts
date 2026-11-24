@@ -163,7 +163,6 @@ export interface TrackerSupplier {
   scoutingInput: string;
   daysInStage: number;
   daysSinceParkingLot: number | null;
-  docsPercent: number;
   sla: SLAStatus;
   globalSla: SLAStatus | null;
   subStatus: SubStatus | null;

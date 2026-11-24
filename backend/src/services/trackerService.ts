@@ -24,7 +24,7 @@ import {
   supplierInclude, supplierListInclude, toSupplierDTO, toSupplierListDTO,
 } from '../mappers/supplierMapper';
 import { startListTimer } from './listTiming';
-import { syncSupplierSla, syncSuppliersSla } from './slaService';
+import { resolveSupplierSla, resolveSuppliersSla, syncSupplierSla } from './slaService';
 import { categoryForStageAdvance, notifyTeam } from './notificationsService';
 import type { AuthUser } from '../middleware/auth';
 
@@ -68,15 +68,25 @@ export async function listByStage(prisma: PrismaClient, stage?: string, phase?: 
     include: supplierListInclude,
     orderBy: { folio: 'asc' },
   });
-  const result = (await syncSuppliersSla(prisma, rows)).map(toSupplierListDTO);
+  const result = resolveSuppliersSla(rows).map(toSupplierListDTO);
   done(result);
   return result;
 }
 
-export async function getTrackerSupplier(prisma: PrismaClient, id: string) {
+/**
+ * `persist: true` additionally writes the recomputed SLA back to the DB —
+ * only `moveSupplierToStage` asks for that (it just changed the supplier's
+ * stage/dates); a plain GET only computes in memory (see slaService.ts).
+ */
+export async function getTrackerSupplier(
+  prisma: PrismaClient,
+  id: string,
+  opts: { persist?: boolean } = {},
+) {
   const row = await prisma.supplier.findUnique({ where: { id }, include: supplierInclude });
   if (!row) throw new NotFoundError(`Supplier ${id} not found`);
-  return toSupplierDTO(await syncSupplierSla(prisma, row));
+  const synced = opts.persist ? await syncSupplierSla(prisma, row) : resolveSupplierSla(row);
+  return toSupplierDTO(synced);
 }
 
 /** Validates a stage transition: forward-only; 'Completed' only from Intelex Handoff. */
@@ -247,7 +257,10 @@ export async function moveSupplierToStage(
     }
   });
 
-  return getTrackerSupplier(prisma, supplierId);
+  // Persist the recomputed SLA now, as part of this write — the move just
+  // reset the stage clock, so the stored value must not wait for the next GET
+  // (it no longer writes) or the daily job.
+  return getTrackerSupplier(prisma, supplierId, { persist: true });
 }
 
 /**

@@ -75,7 +75,12 @@ through [src/services/api.config.ts](src/services/api.config.ts):
   current, nor for `getNotifications`, which `GlobalHeader` already re-queries
   on every panel open so it can reflect another user's action — see
   `api.config.ts`'s cache comment and `src/services/*.ts` call sites for the
-  full list. Unit tests: `frontend/tests/apiCache.test.ts` (`npm test`).
+  full list. A GET already in flight when a mutation clears the cache is
+  tracked by a generation counter (`clearApiCache` bumps it): the response is
+  only written back into the cache if the generation is still the one the
+  request started with, so a slow pre-mutation read can no longer repopulate
+  the cache right after it was cleared. Unit tests:
+  `frontend/tests/apiCache.test.ts` (`npm test`).
 - **`ApiError`** — every failure is normalised to this. `message` is the
   backend's own `{ error }` sentence (business rules, validation, 404s), so it
   can be shown to a user. `status === 0` means the request never reached the

@@ -4,6 +4,7 @@ import { authSafetyWarnings, loadEnv, printAuthSafetyWarnings } from './config/e
 import { prisma } from './config/prisma';
 import { verifyDatabaseSchema } from './config/startupCheck';
 import { HttpLdapAuthClient, MockLdapAuthClient } from './auth/ldapClient';
+import { startSlaSyncJob } from './jobs/slaSyncJob';
 
 const env = loadEnv();
 
@@ -24,6 +25,10 @@ async function start() {
   app.listen(env.port, () => {
     console.log(`[server] SSD Tracker backend listening on http://localhost:${env.port}/api`);
     console.log(`[server] NODE_ENV=${env.nodeEnv} AUTH_MODE=${env.authMode} AUTH_OPTIONAL=${env.authOptional}`);
+
+    // Single in-process daily SLA persistence job — see jobs/slaSyncJob.ts and
+    // README §2.1. Must run in exactly one process (PM2: no cluster mode).
+    startSlaSyncJob(prisma);
 
     // One banner for both insecure-by-default auth settings — including the case
     // where the variable is simply ABSENT and falls into the dangerous default.

@@ -97,6 +97,29 @@ describe('supplier list vs detail payload', () => {
     if (status === 'COMPLETED') expect(s.completedBy).toBe('Ana García');
   });
 
+  it.each([
+    '/api/tracker/suppliers',
+    '/api/suppliers',
+    '/api/suppliers/tracker',
+  ])('GET %s performs zero UPDATE statements even when SLA is stale', async url => {
+    // 30 days parked with a stale 'green' would trigger a corrective write under
+    // the old persist-on-read design; list reads must only compute in memory.
+    mock.supplier.findMany.mockResolvedValue([
+      fakeSupplierRow({
+        stage: 'Parking Lot',
+        parkingOnboardingDate: new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10),
+        sla: 'green',
+      }),
+    ]);
+
+    const res = await request(buildApp(mock)).get(url).set('Authorization', `Bearer ${token()}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].sla).toBe('red');
+    expect(mock.supplier.update).not.toHaveBeenCalled();
+    expect(mock.$transaction).not.toHaveBeenCalled();
+  });
+
   it('list DTO reports no parts as prelim_hasParts=false and a null first part number', async () => {
     mock.supplier.findMany.mockResolvedValue([fakeSupplierRow()]);
     const res = await request(buildApp(mock))

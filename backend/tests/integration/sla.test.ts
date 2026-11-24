@@ -26,7 +26,6 @@ function buildApp(mock: MockPrisma) {
 }
 
 const GREEN = 1;
-const YELLOW = 2;
 const RED = 3;
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -40,7 +39,7 @@ function stubCatalogs(mock: MockPrisma) {
   mock.immexStatus.findMany.mockResolvedValue([{ id: 1, name: 'No' }]);
 }
 
-describe('SLA is recalculated and persisted on read', () => {
+describe('SLA is recalculated in memory on read, never persisted', () => {
   let mock: MockPrisma;
 
   beforeEach(() => {
@@ -48,34 +47,30 @@ describe('SLA is recalculated and persisted on read', () => {
     stubCatalogs(mock);
   });
 
-  it('persists red for a supplier parked 30 days, overriding a stale green', () => {
+  it('computes red for a supplier parked 30 days, overriding a stale green, without writing', () => {
     return withSupplier(
       fakeSupplierRow({ stage: 'Parking Lot', parkingOnboardingDate: daysAgo(30), sla: 'green', globalSla: 'green' }),
       async res => {
         expect(res.body.sla).toBe('red');
         expect(res.body.daysInStage).toBe(30);
-        expect(mock.supplier.update).toHaveBeenCalledWith({
-          where: { id: 'ps1' },
-          data: { slaId: RED, globalSlaId: GREEN, daysInStage: 30, daysSinceParkingLot: 30 },
-        });
+        expect(mock.supplier.update).not.toHaveBeenCalled();
+        // Plain reads never consult the catalog either — no write means no FK to resolve.
+        expect(mock.sla.findMany).not.toHaveBeenCalled();
       },
     );
   });
 
-  it('persists yellow at the 25-day Parking Lot boundary', () => {
+  it('computes yellow at the 25-day Parking Lot boundary, without writing', () => {
     return withSupplier(
       fakeSupplierRow({ stage: 'Parking Lot', parkingOnboardingDate: daysAgo(25), sla: 'green', globalSla: 'green' }),
       async res => {
         expect(res.body.sla).toBe('yellow');
-        expect(mock.supplier.update).toHaveBeenCalledWith({
-          where: { id: 'ps1' },
-          data: { slaId: YELLOW, globalSlaId: GREEN, daysInStage: 25, daysSinceParkingLot: 25 },
-        });
+        expect(mock.supplier.update).not.toHaveBeenCalled();
       },
     );
   });
 
-  it('writes nothing when the stored colour already matches (idempotent reads)', () => {
+  it('returns the same values when the stored colour already matches (idempotent reads)', () => {
     return withSupplier(
       fakeSupplierRow({
         stage: 'Parking Lot',
@@ -89,13 +84,11 @@ describe('SLA is recalculated and persisted on read', () => {
       async res => {
         expect(res.body.sla).toBe('green');
         expect(mock.supplier.update).not.toHaveBeenCalled();
-        // The catalog isn't even fetched when there is nothing to reconcile.
-        expect(mock.sla.findMany).not.toHaveBeenCalled();
       },
     );
   });
 
-  it('derives the Preliminary colour and the global colour from different anchors', () => {
+  it('derives the Preliminary colour and the global colour from different anchors, without writing', () => {
     return withSupplier(
       fakeSupplierRow({
         stage: 'Preliminary Evaluation',
@@ -106,10 +99,7 @@ describe('SLA is recalculated and persisted on read', () => {
       }),
       async res => {
         expect(res.body).toMatchObject({ sla: 'red', globalSla: 'red', daysInStage: 60, daysSinceParkingLot: 95 });
-        expect(mock.supplier.update).toHaveBeenCalledWith({
-          where: { id: 'ps1' },
-          data: { slaId: RED, globalSlaId: RED, daysInStage: 60, daysSinceParkingLot: 95 },
-        });
+        expect(mock.supplier.update).not.toHaveBeenCalled();
       },
     );
   });
@@ -120,10 +110,7 @@ describe('SLA is recalculated and persisted on read', () => {
       async res => {
         expect(res.body.sla).toBe('red');
         expect(res.body.daysInStage).toBe(31);
-        expect(mock.supplier.update).toHaveBeenCalledWith({
-          where: { id: 'ps1' },
-          data: { slaId: RED, globalSlaId: GREEN, daysInStage: 31, daysSinceParkingLot: 31 },
-        });
+        expect(mock.supplier.update).not.toHaveBeenCalled();
       },
     );
   });
@@ -144,10 +131,7 @@ describe('SLA is recalculated and persisted on read', () => {
       async res => {
         expect(res.body.daysInStage).toBe(47);
         expect(res.body.sla).toBe('green'); // untouched — no threshold for this stage
-        expect(mock.supplier.update).toHaveBeenCalledWith({
-          where: { id: 'ps1' },
-          data: { slaId: GREEN, globalSlaId: GREEN, daysInStage: 47, daysSinceParkingLot: 60 },
-        });
+        expect(mock.supplier.update).not.toHaveBeenCalled();
       },
     );
   });

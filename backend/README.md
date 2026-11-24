@@ -468,8 +468,10 @@ field. That is how this audit was done, and it keeps the audit current. No
 screen needed an on-demand detail fetch. Reports and Home's activity feed use
 their own endpoints, and every detail page already loads the detail.
 
-`syncSuppliersSla` is generic over `SlaSyncRow`, the columns it reads and writes.
-Both includes carry those columns, so it works unchanged on the lighter rows (§2.1).
+`resolveSuppliersSla` (§2.1) is typed against `SlaSyncRow` structurally, not tied
+to one particular Prisma `include`/`select` — both the list's lighter rows
+(`supplierListInclude`) and the detail's full rows (`supplierInclude`) carry a
+superset of what it reads, so the same function runs unchanged on either.
 
 **Measured** on 2026-11-23 against TEST (`MX_MFGIT_SSD_TEST`) from a developer
 machine. Each figure is the median of 5 runs of the service call: Prisma read +
@@ -551,22 +553,78 @@ are therefore **read-only from a client's perspective** — `PATCH
 /api/suppliers/:id` still accepts them, but the derived value wins in the same
 request (same rule as `sla`/`globalSla` below).
 
-**Where it happens.** `services/slaService.ts` → `syncSuppliersSla()`, called by
-the four read paths (`listSuppliers`, `getSupplierById`, `listByStage`,
-`getTrackerSupplier`) immediately before mapping to the DTO. Every write path
-(`createSupplier`, `updateSupplier`, `moveSupplierToStage`, `blacklistSupplier`,
-`setParkingSubStatus`) returns through one of those reads, so a write cannot
-leave a stale colour behind either — this is deliberately the *only*
-recalculation point. It writes only when the stored value disagrees with the
-derived one, so an already-correct board costs zero extra queries, and reads stay
-idempotent. It is generic over `SlaSyncRow` (stage, status, sla, globalSla,
-parkingData, preliminaryData, intelexData and the day counters/anchors), so the
-list paths hand it the lighter `supplierListInclude` rows (§2.0c) and get the
-same row type back.
+**Where it happens — reads never write.** `services/slaService.ts` →
+`resolveSuppliersSla()` / `resolveSupplierSla()`, called by all four read paths
+(`listSuppliers`, `getSupplierById`, `listByStage`, `getTrackerSupplier`)
+immediately before mapping to the DTO. These are pure, in-memory recomputations:
+a GET's response always carries today's derived values without issuing a single
+`UPDATE`, and without waiting on one. This used to be a write (`syncSuppliersSla`,
+persisting on every read), which meant the first list read of each day wrote an
+update for every ACTIVE supplier (~500) inside the request, and the several list
+calls Visuals fires on load ran that write concurrently against each other.
+Both functions are generic/structural over `SlaSyncRow` (stage, status, sla,
+globalSla, parkingData, preliminaryData, intelexData and the day
+counters/anchors), so the list paths hand them the lighter `supplierListInclude`
+rows (§2.0c) and get the same row type back.
 
-There is **no cron/scheduled job** in this project and this feature does not add
-one; persisting on read is what keeps the column usable as the source of truth
-for clients that read `FK_Sla` directly.
+**Where persistence happens instead.**
+
+1. **The write paths that just changed a supplier's stage or anchor dates** —
+   `moveSupplierToStage` and `updateSupplier` (`PATCH /api/suppliers/:id`) — ask
+   their trailing `getTrackerSupplier`/`getSupplierById` call to persist:
+   `getTrackerSupplier(prisma, id, { persist: true })` /
+   `getSupplierById(prisma, id, { persist: true })`. That option switches the
+   read from `resolveSupplierSla` to the writing `syncSupplierSla`, so the
+   supplier whose dates just moved is never left for the daily job to catch —
+   its stored SLA is correct as of this same request. Every other write
+   (`createSupplier`, `blacklistSupplier`, `promoteToB2B`,
+   `setParkingSubStatus`) returns through the default, non-persisting read:
+   a brand-new supplier is already correct at day zero, and a blacklist/promote/
+   sub-status change doesn't touch a stage/date anchor the SLA depends on
+   (blacklisting also takes the supplier out of `ACTIVE`, which freezes it —
+   see below).
+2. **A single in-process daily job** (`jobs/slaSyncJob.ts`, started from
+   `server.ts`) persists every **ACTIVE** supplier's changed values: once
+   ~5s after the process starts, then every day at **00:15 server local time**.
+   It queries with the narrow `slaSyncSelect` (not the heavy list/detail
+   include — it only needs the SLA-relevant columns) and calls the same writing
+   `syncSuppliersSla()` used by the write paths above, so "what counts as
+   changed" can't drift between the two. An overlap guard
+   (`createSlaSyncRunner`) skips a run if the previous one is still in flight,
+   logging `[sla-sync-job] skipped — previous run still in progress` rather
+   than letting two runs race each other's writes; a normal run logs
+   `[sla-sync-job] updated=<n> rows=<total> ms=<elapsed>`.
+   **PM2 must run this process as a single instance** — cluster mode starts one
+   Node process per instance, each with its own copy of this job (and its own
+   overlap guard, which only protects a run against *itself*), so the job would
+   run once per instance instead of once for the whole deployment.
+3. **The one-off Excel import** (`data-import/import-suppliers.ts`) calls the
+   writing `syncSuppliersSla()` directly in its own post-import verification
+   step, same as before this change — it is a standalone script, not a request
+   path, so it was never part of the problem this redesign fixes.
+
+**Consumers of the persisted columns, checked against this change:**
+
+- `services/strategyService.ts` → `getStrategyOverview` reads `s.daysInStage`
+  straight off the stored column (it never went through the SLA sync, before or
+  after this change) to compute `avgDaysInStage` per commodity/stage. Its
+  freshness used to depend on *some* list GET having refreshed that supplier
+  recently (incidental, and only as fresh as whichever endpoint happened to run
+  last); it now depends on the daily job, which guarantees every ACTIVE
+  supplier is refreshed at least once a day regardless of which screens anyone
+  opened — strictly better coverage, not a regression.
+- `services/strategyService.ts` → `getCommodityDrilldown` maps rows straight
+  with `toSupplierListDTO` without calling the SLA resolver at all (a
+  pre-existing gap, unrelated to this change — it reads whatever `sla`/
+  `daysInStage` the row has stored, same as `getStrategyOverview` above, and
+  benefits from the same daily-job coverage).
+- `prisma/seed.ts` and `data-import/*` write their own initial `daysInStage`/
+  `daysSinceParkingLot`/`sla` values at creation time; unaffected; any GET still
+  shows the live computed value regardless of what was seeded, and the daily
+  job keeps the stored column converging on it.
+- The SQL views / reports (`reportsService.ts`) never read `FK_Sla`/
+  `DaysInStage` (§2.2 rebuilds everything from `SupplierHistoryEntry`) — not a
+  consumer, not affected.
 
 **Terminal suppliers are frozen.** Blacklisted and completed rows are skipped:
 their clock stopped when they left the tracker, and the colour **and the day
@@ -1793,8 +1851,9 @@ decisión de esquema fuera del alcance de esta tarea.
   events.** They are now **per-user** and generated by `notifyTeam` on supplier
   create/edit, stage move, blacklist, event create/edit, strategy save and MRL
   create/edit/delete — fanned out to **every user except the actor**. The demo set is **no
-  longer seeded**. SLA-breach notifications specifically are still not generated (no
-  scheduled job exists — see the SLA notes).
+  longer seeded**. SLA-breach notifications specifically are still not generated — the
+  daily job added in §2.1 only persists the derived colour, it does not notify anyone
+  when a supplier crosses a threshold.
 - **Seed rows have inconsistent SLA inputs.** The demo data is anchored to dates from
   early 2026 while its `daysInStage` values describe a "today" around April — e.g.
   `SSD-2026-006` says `daysInStage: 28` but has been parked since `2026-03-15`. The
@@ -1824,9 +1883,23 @@ decisión de esquema fuera del alcance de esta tarea.
 
 ## 6. Test summary
 
-`npm test` → **591 passing** (vitest). On Windows, run it from a path with an
+`npm test` → **605 passing** (vitest). On Windows, run it from a path with an
 uppercase drive letter (`C:\…`). From Git Bash's `/c/…` the cwd is `c:/…` and
 vitest reports "No test suite found" for every file.
+`tests/unit/slaSyncJob.test.ts` (§2.1) covers the daily persistence job in
+isolation: it persists only the rows whose derived SLA disagrees with what's
+stored, queries (and skips) by `status: ACTIVE` only, makes no catalog lookup or
+write when every row already agrees, and the overlap guard
+(`createSlaSyncRunner`) returns `null` for a run started while a previous one is
+still awaiting its query rather than starting a second one.
+`tests/integration/sla.test.ts` was split into a read describe block (plain GETs
+only ever compute in memory — `mock.supplier.update` is never called) and a
+write describe block (`PATCH`/`move` still persist, unchanged), and
+`tests/integration/supplierListPayload.test.ts` adds a check that every list GET
+performs **zero** `supplier.update`/`$transaction` calls even against a row whose
+stored SLA is stale. `frontend/tests/apiCache.test.ts` adds the GET-in-flight-
+during-a-clear race: a mutation's `clearApiCache()` must not let a slower,
+already-in-flight (pre-mutation) GET response repopulate the cache afterwards.
 `tests/integration/supplierListPayload.test.ts` (§2.0c) checks every supplier list
 route: the query uses the list include (no documents, notes, history, parts or
 commercialInfo, and prelimParts narrowed to `take: 1`), and the response has no
@@ -2126,8 +2199,8 @@ never calls `seedDemoTrackerData()` or any `deleteMany()`, so it can only add ro
   console and **`import-log.md`**.
 - **Post-import verification** (printed + logged): counts by stage and by status
   (`ACTIVE`/`BLACKLISTED`), how many landed on `'TBD -- Pending GSM'`, and how many are
-  **SLA red**. The importer recomputes SLA the same way every read path does
-  (`syncSuppliersSla`), so red reflects the **real** elapsed days — for Parking Lot that is
+  **SLA red**. The importer recomputes SLA the same way the daily job and the
+  stage/patch write paths do (`syncSuppliersSla`, §2.1), so red reflects the **real** elapsed days — for Parking Lot that is
   77–317 days against a 25/30-day threshold, so almost all are red. **That is correct, not a
   bug:** the colour is derived from the onboarding date and keeps advancing.
 

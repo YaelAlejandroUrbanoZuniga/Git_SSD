@@ -17,7 +17,7 @@ import {
 } from '../mappers/supplierMapper';
 import { startListTimer } from './listTiming';
 import { immexNameFromAnswer, normalizeConfidence } from './catalogMapping';
-import { syncSupplierSla, syncSuppliersSla } from './slaService';
+import { resolveSupplierSla, resolveSuppliersSla, syncSupplierSla } from './slaService';
 import {
   categoryForSupplierUpdate, notifyTeam, summarizeChangedFields,
 } from './notificationsService';
@@ -54,7 +54,7 @@ export async function listSuppliers(prisma: PrismaClient, params: SupplierSearch
     include: supplierListInclude,
     orderBy: { folio: 'asc' },
   });
-  const result = (await syncSuppliersSla(prisma, rows)).map(toSupplierListDTO);
+  const result = resolveSuppliersSla(rows).map(toSupplierListDTO);
   done(result);
   return result;
 }
@@ -63,10 +63,20 @@ export async function listByStatus(prisma: PrismaClient, status: 'ACTIVE' | 'BLA
   return listSuppliers(prisma, { status });
 }
 
-export async function getSupplierById(prisma: PrismaClient, id: string) {
+/**
+ * `persist: true` additionally writes the recomputed SLA back to the DB —
+ * only the writes that just changed this supplier's stage/dates (patch) ask
+ * for that; a plain GET only computes in memory (see slaService.ts).
+ */
+export async function getSupplierById(
+  prisma: PrismaClient,
+  id: string,
+  opts: { persist?: boolean } = {},
+) {
   const row = await prisma.supplier.findUnique({ where: { id }, include: supplierInclude });
   if (!row) throw new NotFoundError(`Supplier ${id} not found`);
-  return toSupplierDTO(await syncSupplierSla(prisma, row));
+  const synced = opts.persist ? await syncSupplierSla(prisma, row) : resolveSupplierSla(row);
+  return toSupplierDTO(synced);
 }
 
 export interface CreateSupplierInput {
@@ -800,7 +810,10 @@ export async function updateSupplier(
     }
   }
 
-  return getSupplierById(prisma, id);
+  // Persist the recomputed SLA now, as part of this write — a patch can change
+  // the anchor dates SLA is derived from, so the stored value must not wait
+  // for the next GET (it no longer writes) or the daily job.
+  return getSupplierById(prisma, id, { persist: true });
 }
 
 /** Hard delete allowed only in 'Scouting Event' (business rule). */

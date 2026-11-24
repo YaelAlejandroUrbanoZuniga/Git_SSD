@@ -261,8 +261,17 @@ const GET_CACHE_TTL_MS = 60_000;
 const getCache = new Map<string, { data: unknown; expiresAt: number }>();
 const getCacheInFlight = new Map<string, Promise<unknown>>();
 
+// Bumped by every `clearApiCache()` call. A GET already in flight when a
+// mutation clears the cache captures the generation it started with; if that
+// generation has moved on by the time the response arrives, the (now stale,
+// pre-mutation) data is never written back into the cache — closing the race
+// where such a response would otherwise repopulate an entry right after it
+// was cleared.
+let cacheGeneration = 0;
+
 /** Drops every cached GET and any in-flight dedupe entry. */
 export function clearApiCache(): void {
+  cacheGeneration += 1;
   getCache.clear();
   getCacheInFlight.clear();
 }
@@ -281,9 +290,12 @@ export function apiGetCached<T>(path: string): Promise<T> {
   const inFlight = getCacheInFlight.get(path);
   if (inFlight) return inFlight as Promise<T>;
 
+  const generation = cacheGeneration;
   const promise = apiFetch<T>(path)
     .then(data => {
-      getCache.set(path, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      if (generation === cacheGeneration) {
+        getCache.set(path, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      }
       return data;
     })
     .finally(() => { getCacheInFlight.delete(path); });

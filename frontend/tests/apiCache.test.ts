@@ -78,6 +78,28 @@ describe('apiGetCached / clearApiCache', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('does not let a GET in flight during a cache clear repopulate the cache', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    let resolveFirstFetch!: (res: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { resolveFirstFetch = resolve; }));
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'fresh-after-clear' }]));
+
+    const inFlight = apiGetCached('/suppliers');
+    // A mutation elsewhere clears the cache while the GET above is still in flight.
+    clearApiCache();
+    // The in-flight GET's (pre-mutation) response now arrives.
+    resolveFirstFetch(jsonResponse([{ id: 'stale-pre-mutation' }]));
+    const staleResult = await inFlight;
+    // The caller that started the request still gets its answer...
+    expect(staleResult).toEqual([{ id: 'stale-pre-mutation' }]);
+
+    // ...but that stale response must not have been written into the cache:
+    // the next call has to hit the network again instead of serving it back.
+    const afterClear = await apiGetCached('/suppliers');
+    expect(afterClear).toEqual([{ id: 'fresh-after-clear' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not cache a failed request', async () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock

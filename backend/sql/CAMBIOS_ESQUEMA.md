@@ -20,7 +20,7 @@ Keep the two in sync — a new script under `sql/` means a new row in `README.md
 
 ## 2026-08-13 — `T_Event_Prospect` (new table)
 
-**Script:** [`2026-08-13_add_event_prospect.sql`](2026-08-13_add_event_prospect.sql)
+**Script:** `2026-08-13_add_event_prospect.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `EventProspect` in `prisma/schema.prisma`
 
 ### What was added
@@ -67,14 +67,15 @@ on event day.
 
 ### Related debt
 
-B2B scheduling now exists in two places — see entry 3 in
-[`../DEBT.md`](../DEBT.md).
+B2B scheduling now exists in two places — this was entry 3 of `backend/DEBT.md`,
+removed once consumed (see "[Chore] Remove consumed audit/debt docs" in the git
+history).
 
 ---
 
 ## 2026-08-13 — `T_Role_RasicAssignment` (table dropped)
 
-**Script:** [`2026-08-13_drop_role_rasic_assignment.sql`](2026-08-13_drop_role_rasic_assignment.sql)
+**Script:** `2026-08-13_drop_role_rasic_assignment.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `RoleRasicAssignment` removed from `prisma/schema.prisma`
 
 ### What was removed
@@ -95,7 +96,7 @@ in the codebase.
 
 ## 2026-08-17 — `FK_AuthorUser` on `T_Supplier_Note` and `T_Event_Note`
 
-**Script:** [`2026-08-17_add_note_authorid.sql`](2026-08-17_add_note_authorid.sql)
+**Script:** `2026-08-17_add_note_authorid.sql` (applied to TEST, retired from the repo)
 **Prisma models:** `SupplierNote.authorId`, `EventNote.authorId` in `prisma/schema.prisma`
 
 ### What was added
@@ -145,7 +146,7 @@ those notes already had — so no existing note changes hands.
 
 ## 2026-08-24 — fifteen profile columns aligned with the external MS Form
 
-**Script:** [`2026-08-24_align_profile_with_form_intake.sql`](2026-08-24_align_profile_with_form_intake.sql)
+**Script:** `2026-08-24_align_profile_with_form_intake.sql` (applied to TEST, retired from the repo)
 **Prisma models:** `CompanyInfo`, `TechnicalInfo`, `CommercialInfo` in `prisma/schema.prisma`
 
 ### What was added
@@ -230,7 +231,7 @@ question leaves its column NULL and never blocks a registration.
 
 ## 2026-08-31 — role `SQD` renamed to `SDE` (row rename, no schema change)
 
-**Script:** [`2026-08-31_rename_role_sqd_to_sde.sql`](2026-08-31_rename_role_sqd_to_sde.sql)
+**Script:** `2026-08-31_rename_role_sqd_to_sde.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `Role` in `prisma/schema.prisma` — unaffected structurally;
 `C_Role.Name` keeps its `NVARCHAR(20)` type, only the row value changes.
 
@@ -276,7 +277,7 @@ uses.
 
 ## 2026-08-31 — `SsdLeader` y `SdeLeader` en `T_Supplier_PreliminaryData`
 
-**Script:** [`2026-08-31_add_preliminary_leaders.sql`](2026-08-31_add_preliminary_leaders.sql)
+**Script:** `2026-08-31_add_preliminary_leaders.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `PreliminaryData` en `prisma/schema.prisma`
 
 ### Qué se agregó
@@ -336,7 +337,7 @@ mal y un `NOT NULL` no podría aplicarse sin inventar nombres.
 
 ## 2026-08-31 — `Cost` en `T_Supplier_PrelimPart`
 
-**Script:** [`2026-08-31_add_prelimpart_cost.sql`](2026-08-31_add_prelimpart_cost.sql)
+**Script:** `2026-08-31_add_prelimpart_cost.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `PrelimPart` en `prisma/schema.prisma`
 
 ### Qué se agregó
@@ -377,7 +378,7 @@ tab Competitiveness. Guardar el tab con `Cost` vacío persiste `NULL`.
 
 ## 2026-11-24 — `DocsPercent` en `T_Supplier` (columna eliminada)
 
-**Script:** [`2026-11-24_drop_supplier_docspercent.sql`](2026-11-24_drop_supplier_docspercent.sql)
+**Script:** `2026-11-24_drop_supplier_docspercent.sql` (applied to TEST, retired from the repo)
 **Prisma model:** `Supplier.docsPercent` eliminado de `prisma/schema.prisma`
 
 ### Qué se eliminó

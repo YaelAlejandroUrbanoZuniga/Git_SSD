@@ -8,10 +8,6 @@ import { DEMO_USER } from '../middleware/auth';
 // the 400 if it's missing or junk, so no duplicate validation here.
 const moveSchema = z.object({ newStage: z.string().min(1), note: z.string().optional() });
 const blacklistSchema = z.object({ reason: z.string().optional() });
-const subStatusSchema = z.object({
-  subStatus: z.string().min(1),
-  reason: z.string().optional(),
-});
 
 export function trackerController(deps: Deps) {
   const stageConfig: RequestHandler = (_req, res) => {
@@ -56,18 +52,6 @@ export function trackerController(deps: Deps) {
     }
   };
 
-  const subStatus: RequestHandler = async (req, res, next) => {
-    try {
-      const { subStatus: value, reason } = subStatusSchema.parse(req.body);
-      const actor = req.user ?? DEMO_USER;
-      res.json(
-        await trackerService.setParkingSubStatus(deps.prisma, req.params.id, value, actor, reason),
-      );
-    } catch (err) {
-      next(err);
-    }
-  };
-
   const promoteB2B: RequestHandler = async (req, res, next) => {
     try {
       const actor = req.user ?? DEMO_USER;
@@ -77,5 +61,5 @@ export function trackerController(deps: Deps) {
     }
   };
 
-  return { stageConfig, list, detail, move, blacklist, subStatus, promoteB2B };
+  return { stageConfig, list, detail, move, blacklist, promoteB2B };
 }

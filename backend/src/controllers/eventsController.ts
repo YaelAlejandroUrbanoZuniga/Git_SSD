@@ -54,13 +54,6 @@ const addSupplierSchema = z.object({
   result: z.enum(['Included', 'Not Included']).optional(),
 });
 
-const linkSupplierSchema = z.object({
-  supplierId: z.string().min(1),
-  b2bMeeting: z.boolean().optional(),
-  status: z.enum(['Accepted', 'Rejected', 'Cancelled']).optional(),
-  result: z.enum(['Included', 'Not Included']).optional(),
-});
-
 const noteSchema = z.object({ text: z.string().min(1) });
 
 // Prospects — max lengths mirror the NVarChar widths on T_Event_Prospect, so an
@@ -135,15 +128,6 @@ export function eventsController(deps: Deps) {
     }
   };
 
-  const remove: RequestHandler = async (req, res, next) => {
-    try {
-      await eventsService.deleteEvent(deps.prisma, req.params.id);
-      res.status(204).end();
-    } catch (err) {
-      next(err);
-    }
-  };
-
   /** Form A — create a NEW supplier from the event registration form. */
   const addSupplier: RequestHandler = async (req, res, next) => {
     try {
@@ -152,16 +136,6 @@ export function eventsController(deps: Deps) {
       res
         .status(201)
         .json(await eventsService.addSupplierToEvent(deps.prisma, req.params.id, input, actor));
-    } catch (err) {
-      next(err);
-    }
-  };
-
-  /** Link an existing supplier to the event. */
-  const linkSupplier: RequestHandler = async (req, res, next) => {
-    try {
-      const { supplierId, ...entry } = linkSupplierSchema.parse(req.body);
-      res.json(await eventsService.linkSupplierToEvent(deps.prisma, req.params.id, supplierId, entry));
     } catch (err) {
       next(err);
     }
@@ -275,7 +249,7 @@ export function eventsController(deps: Deps) {
   };
 
   return {
-    list, detail, create, update, remove, addSupplier, linkSupplier, addNote, editNote, removeNote,
+    list, detail, create, update, addSupplier, addNote, editNote, removeNote,
     listProspects, importProspects, deleteImportBatch, setInterest, unsetInterest, setProspectB2b,
   };
 }

@@ -158,6 +158,19 @@ export function todayISO(): string {
 }
 
 /**
+ * Today's calendar date in the SERVER's own timezone, unlike `todayISO` (always
+ * UTC). Used where a rule is explicitly defined in terms of the server's local
+ * day — e.g. "an event can no longer be canceled on its start day" — so the
+ * cutoff lands at local midnight, not UTC midnight.
+ */
+export function todayLocalISO(): string {
+  const d = new Date();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
+/**
  * Day-precision 'YYYY-MM-DD' → a real timestamp at NOON UTC.
  *
  * Noon, not midnight: midnight UTC falls on the PREVIOUS calendar day in the

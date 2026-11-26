@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { NotFoundError, ValidationError } from '../domain/errors';
+import { BusinessRuleError, NotFoundError, ValidationError } from '../domain/errors';
+import { atNoonUTC, todayLocalISO, toNoonUTCOrNull } from '../domain/constants';
 import type { AuthUser } from '../middleware/auth';
 import { createSupplier, type CreateSupplierInput } from './suppliersService';
 import { notifyTeam } from './notificationsService';
@@ -91,6 +92,37 @@ interface EventInput {
   topCountry?: string;
 }
 
+/**
+ * Events never start life Canceled, and Canceled is only reachable from
+ * Upcoming, strictly before the event's own start date — see `assertCancelable`.
+ */
+function rejectCanceledOnCreate(status: EventInput['status']) {
+  if (status === 'Canceled') {
+    throw new BusinessRuleError('An event cannot be created with status Canceled');
+  }
+}
+
+/**
+ * An event can move to Canceled only from Upcoming, and only strictly before
+ * `dateStart` — on the start day itself it can no longer be canceled.
+ * `dateStart` is a free NVarChar, so it is parsed defensively (`toNoonUTCOrNull`)
+ * instead of trusted to always be `YYYY-MM-DD`.
+ */
+function assertCancelable(event: { status: string; dateStart: string }) {
+  if (event.status !== 'Upcoming') {
+    throw new BusinessRuleError('only Upcoming events can be canceled');
+  }
+  const start = toNoonUTCOrNull(event.dateStart);
+  if (!start) {
+    throw new BusinessRuleError(
+      `Cannot cancel: the event's start date ("${event.dateStart}") could not be parsed`,
+    );
+  }
+  if (atNoonUTC(todayLocalISO()) >= start) {
+    throw new BusinessRuleError('the event already started or starts today');
+  }
+}
+
 export async function createEvent(
   prisma: PrismaClient,
   input: EventInput,
@@ -98,6 +130,7 @@ export async function createEvent(
   requestId?: string,
 ) {
   if (!input.name?.trim()) throw new ValidationError('Event name is required');
+  rejectCanceledOnCreate(input.status);
   const row = await prisma.event.create({
     data: {
       id: `evt-${randomUUID()}`,
@@ -152,6 +185,17 @@ export async function updateEvent(
 ) {
   const existing = await prisma.event.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError(`Event ${id} not found`);
+
+  if (patch.status !== undefined && patch.status !== existing.status) {
+    // Canceled is terminal — no transition out of it, not even to re-cancel.
+    if (existing.status === 'Canceled') {
+      throw new BusinessRuleError('a canceled event is terminal and cannot change status');
+    }
+    if (patch.status === 'Canceled') {
+      assertCancelable(existing);
+    }
+  }
+
   // `type` maps to the ProductCategory FK.
   const { type, ...rest } = patch;
   // What this save actually writes. `eventPatchSchema` is `.partial()`, so `{}`
@@ -185,12 +229,6 @@ export async function updateEvent(
   return toEventDTO(row);
 }
 
-export async function deleteEvent(prisma: PrismaClient, id: string) {
-  const existing = await prisma.event.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError(`Event ${id} not found`);
-  await prisma.event.delete({ where: { id } }); // entries/meetings/notes cascade
-}
-
 /** Form A — register a new supplier from a scouting event. */
 export async function addSupplierToEvent(
   prisma: PrismaClient,
@@ -204,6 +242,9 @@ export async function addSupplierToEvent(
 ) {
   const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) throw new NotFoundError(`Event ${eventId} not found`);
+  if (event.status === 'Canceled') {
+    throw new BusinessRuleError('Cannot add a supplier to a canceled event');
+  }
 
   // The event link commits in the SAME transaction as the supplier: if it fails,
   // the supplier is rolled back too, instead of leaving one with a consumed folio
@@ -225,34 +266,4 @@ export async function addSupplierToEvent(
       });
     },
   );
-}
-
-/** Link an EXISTING supplier to an event (junction upsert). */
-export async function linkSupplierToEvent(
-  prisma: PrismaClient,
-  eventId: string,
-  supplierId: string,
-  entry: { b2bMeeting?: boolean; status?: string; result?: string },
-) {
-  const event = await prisma.event.findUnique({ where: { id: eventId } });
-  if (!event) throw new NotFoundError(`Event ${eventId} not found`);
-  const supplier = await prisma.supplier.findUnique({ where: { id: supplierId } });
-  if (!supplier) throw new NotFoundError(`Supplier ${supplierId} not found`);
-
-  await prisma.eventSupplierEntry.upsert({
-    where: { eventId_supplierId: { eventId, supplierId } },
-    create: {
-      eventId,
-      supplierId,
-      b2bMeeting: entry.b2bMeeting ?? false,
-      status: entry.status ?? 'Accepted',
-      result: entry.result ?? 'Included',
-    },
-    update: {
-      ...(entry.b2bMeeting !== undefined ? { b2bMeeting: entry.b2bMeeting } : {}),
-      ...(entry.status !== undefined ? { status: entry.status } : {}),
-      ...(entry.result !== undefined ? { result: entry.result } : {}),
-    },
-  });
-  return getEventById(prisma, eventId);
 }

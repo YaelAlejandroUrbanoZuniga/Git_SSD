@@ -312,8 +312,27 @@ demo data, where blacklisted suppliers keep their last stage).
 - **Deletion only in Scouting Event** — anywhere else the API returns 409 (`use blacklist instead`).
 - **Direct entry to Parking Lot** for `entrySource: 'Recommendation'` (form B); form A
   (`POST /api/events/:id/suppliers`) creates the supplier in Scouting Event linked to the event.
-- **Parking Lot sub-status** `On Hold | Under Evaluation | Go | No Go`; **`No Go`
-  auto-blacklists** and therefore requires a reason *before* any write.
+- **Parking Lot sub-status** `On Hold | Under Evaluation | Go | No Go` is a plain
+  field on the generic `PATCH /api/suppliers/:id` (`updateSupplier`) — there is no
+  dedicated sub-status endpoint. **`No Go` does not auto-blacklist**: that is a
+  separate, explicit action (`POST /api/suppliers/:id/blacklist`, reason
+  mandatory) the UI exposes once a Parking Lot supplier is marked `No Go`. A
+  previous dedicated `PATCH /api/tracker/suppliers/:id/substatus` endpoint *did*
+  auto-blacklist on `No Go`; it was never wired up in the frontend (which always
+  used the generic update + explicit blacklist instead) and has been removed.
+- **Events are historical records: they are never deleted, and `Canceled` is a
+  one-way, time-gated transition.** `eventsService.updateEvent` only allows a
+  status patch to `Canceled` when the event's current status is `Upcoming`
+  **and** today (server local date) is strictly before `dateStart`; on or after
+  the event's own start day it can no longer be canceled (`BusinessRuleError`,
+  409, naming the reason). `dateStart` is a free `NVarChar`, parsed defensively
+  (`toNoonUTCOrNull`) — an unparseable value is rejected rather than silently
+  allowed. `Canceled` is itself terminal: once set, any further status change is
+  rejected (409); other fields stay editable. Creating an event with
+  `status: 'Canceled'` is rejected the same way — every event starts `Upcoming`.
+  A canceled event also stops accepting new suppliers (`POST /:id/suppliers`)
+  and new prospects (`POST /:id/prospects/import`) — both 409. `DELETE
+  /api/events/:id` has been removed (events can no longer be deleted at all).
 - **`Completed` is terminal** — no standard-API move out of it, and it can only be
   entered from `Intelex Handoff`. No administrative override was implemented (see TODOs).
 - **The final close needs every Intelex tab complete.** A buyer can already use the
@@ -575,12 +594,11 @@ rows (§2.0c) and get the same row type back.
    read from `resolveSupplierSla` to the writing `syncSupplierSla`, so the
    supplier whose dates just moved is never left for the daily job to catch —
    its stored SLA is correct as of this same request. Every other write
-   (`createSupplier`, `blacklistSupplier`, `promoteToB2B`,
-   `setParkingSubStatus`) returns through the default, non-persisting read:
-   a brand-new supplier is already correct at day zero, and a blacklist/promote/
-   sub-status change doesn't touch a stage/date anchor the SLA depends on
-   (blacklisting also takes the supplier out of `ACTIVE`, which freezes it —
-   see below).
+   (`createSupplier`, `blacklistSupplier`, `promoteToB2B`) returns through the
+   default, non-persisting read: a brand-new supplier is already correct at day
+   zero, and a blacklist/promote doesn't touch a stage/date anchor the SLA
+   depends on (blacklisting also takes the supplier out of `ACTIVE`, which
+   freezes it — see below).
 2. **A single in-process daily job** (`jobs/slaSyncJob.ts`, started from
    `server.ts`) persists every **ACTIVE** supplier's changed values: once
    ~5s after the process starts, then every day at **00:15 server local time**.
@@ -660,9 +678,9 @@ reconstruction. This is the single fact the whole module leans on.
   historical record (see §2.2b).
 - **`getWeeklyDiff(fromISO, toISO, commodityId?)`** — the two snapshots, plus
   **`movements`** (history entries with `date > from AND date <= to AND toStageId
-  not null` — the `toStageId not null` filter automatically drops the three
-  non-transition history sources: patch-update, promote-to-B2B and sub-status
-  change) and **`notes`** (SupplierNote by `createdAt` in `[start of from, start of
+  not null` — the `toStageId not null` filter automatically drops the two
+  non-transition history sources: patch-update and promote-to-B2B) and
+  **`notes`** (SupplierNote by `createdAt` in `[start of from, start of
   the day after to)`). Each row carries `commodityId`+`commodityName` so the client
   can build its filter and group without extra lookups.
 - **`getLatestWeeklyDiff(commodityId?)`** — `to = today`, `from = today − 7 days`.
@@ -849,7 +867,7 @@ authoritative ✓ always comes back from this module on the next fetch.
 **Index: `IX_SupplierHistory_Date_ToStage`.** `getStageSnapshot`/`getWeeklyDiff` both
 filter `T_Supplier_History` on `date` (`<=`, or `>`+`<=` for the diff window) **and**
 `FK_StageTo IS NOT NULL` (the condition that isolates stage-defining entries from the
-three non-transition history sources) — a composite index on `(Date, FK_StageTo)`
+two non-transition history sources) — a composite index on `(Date, FK_StageTo)`
 avoids a full table scan on that pair as the table grows past the current small TEST
 volume, in particular once the real production suppliers are migrated (§7). This was
 specified in `SSD_Modelo_BD_MX_MFGIT_SSD_v2.docx`/`03_create_indexes.sql` but never
@@ -1235,17 +1253,15 @@ prospect interest as writes.
 | | `GET /api/tracker/suppliers/:id` | flat `TrackerSupplier` detail (full graph) |
 | | `POST /api/tracker/suppliers/:id/move` | `{newStage, note}` — validated transition; **`note` is mandatory** (see below) |
 | | `POST /api/tracker/suppliers/:id/blacklist` | `{reason}` — mandatory |
-| | `PATCH /api/tracker/suppliers/:id/substatus` | `{subStatus, reason?}` — No Go auto-blacklists |
 | Suppliers | `GET /api/suppliers` | search/filter: `q, stage, commodity, country, status`. **List DTO** (§2.0c) |
 | | `GET /api/suppliers/tracker\|blacklisted\|completed` | mirrors frontend service fns. **List DTO** (§2.0c) |
 | | `GET/POST/PATCH/DELETE /api/suppliers[/:id]` | CRUD (delete only in Scouting Event) |
 | | `POST/PATCH/DELETE /api/suppliers/:id/notes[/:noteId]` | author-only edit/delete |
-| Events | `GET/POST/PATCH/DELETE /api/events[/:id]` | CRUD; `suppliersRegistered` and `prospectsRegistered` computed (the prospect **count** only — the list has its own endpoint) |
-| | `POST /api/events/:id/suppliers` | form A: create supplier from event |
-| | `POST /api/events/:id/suppliers/link` | link existing supplier (junction upsert) |
+| Events | `GET/POST/PATCH /api/events[/:id]` | **No `DELETE` — events are historical records and are never deleted.** `suppliersRegistered` and `prospectsRegistered` computed (the prospect **count** only — the list has its own endpoint). Creating with `status: 'Canceled'` is **409**; a `PATCH` to `Canceled` is only accepted from `Upcoming`, strictly before `dateStart` (**409** otherwise); `Canceled` is terminal (further status changes are **409**) |
+| | `POST /api/events/:id/suppliers` | form A: create supplier from event; **409** if the event is Canceled |
 | | `POST/PATCH/DELETE /api/events/:id/notes[/:noteId]` | author-only edit/delete |
 | | `GET /api/events/:id/prospects` | §2.0b — `{prospects, meta}`; ordered by company name; `meta` = `interestDeadline` / `deadlinePassed` (**advisory**) / `total` / `interested` / `unmarked` / `b2bScheduled` |
-| | `POST /api/events/:id/prospects/import` | `{rows[], sourceFileName?}` — upsert on (event, company); **400** on an empty list or more than 500 rows; returns `{created, updated, skipped, importBatchId, prospects}`. Never touches interest/B2B on an existing row |
+| | `POST /api/events/:id/prospects/import` | `{rows[], sourceFileName?}` — upsert on (event, company); **409** if the event is Canceled; **400** on an empty list or more than 500 rows; returns `{created, updated, skipped, importBatchId, prospects}`. Never touches interest/B2B on an existing row |
 | | `DELETE /api/events/:id/prospects/import/:importBatchId` | **SSD only.** Undo one import — hard-deletes exactly the rows that batch created *or* updated; **404** if no prospect on the event carries that batch |
 | | `POST /api/events/:id/prospects/:prospectId/interest` | mark interested — **`SDE`, `PM` and `Buyer` allowed here** despite being read-only elsewhere (`PROSPECT_INTEREST_ROLES`). **409** if someone else already marked it; a no-op for the owner |
 | | `DELETE /api/events/:id/prospects/:prospectId/interest` | unmark — **403** unless the caller is the person who marked it (SSD included); a no-op if already unmarked |
@@ -1491,7 +1507,7 @@ palette. The correspondence is **1:1** — a Parking Lot notification is the sam
 | `stage_advanced_supplier_eval` | Supplier Evaluation | ” |
 | `stage_advanced_intelex` | Intelex Handoff | ” |
 | `stage_advanced_completed` | Completed | ” |
-| `blacklisted` | Blacklisted | `blacklistSupplier` / `setParkingSubStatus` (`warning`) |
+| `blacklisted` | Blacklisted | `blacklistSupplier` (`warning`) |
 
 The remaining six keep one colour each, one icon per event within it, because they belong to
 modules with no stage to name: `event_created` / `event_updated` green (`#04BF6E`, the accent
@@ -1831,11 +1847,12 @@ injection), so the suite needs no `DATABASE_URL` and no running SQL Server.
 - **`tests/integration/*`** — the HTTP surface via supertest against the app
   factory with a mocked Prisma client: auth (mock + real LDAP contract,
   closed-access gate), RBAC per role across every guarded router, tracker
-  moves/blacklist/sub-status, the supplier list vs. detail payload shapes
-  (§2.0c, including that list reads never call `supplier.update`), SLA
-  persistence on writes only, users CRUD and the Key User rules, notifications
-  ownership/delete rules, the public form-intake endpoint, and gzip
-  compression.
+  moves/blacklist, event cancellation rules and the two removed-route 404s
+  (events DELETE/suppliers-link, tracker substatus), the supplier list vs.
+  detail payload shapes (§2.0c, including that list reads never call
+  `supplier.update`), SLA persistence on writes only, users CRUD and the Key
+  User rules, notifications ownership/delete rules, the public form-intake
+  endpoint, and gzip compression.
 
 The frontend's own `tests/apiCache.test.ts` (see frontend/README.md) covers the
 GET-in-flight-during-a-clear race for the API response cache.

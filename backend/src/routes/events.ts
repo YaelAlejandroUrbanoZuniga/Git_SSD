@@ -26,10 +26,8 @@ export function createEventsRouter(deps: Deps): Router {
   router.get('/:id', controller.detail);
   router.post('/', write, controller.create);
   router.patch('/:id', write, controller.update);
-  router.delete('/:id', write, controller.remove);
 
-  router.post('/:id/suppliers', write, controller.addSupplier);      // form A — new supplier
-  router.post('/:id/suppliers/link', write, controller.linkSupplier); // link existing supplier
+  router.post('/:id/suppliers', write, controller.addSupplier); // form A — new supplier
 
   router.post('/:id/notes', noteWrite, controller.addNote);
   router.patch('/:id/notes/:noteId', noteWrite, controller.editNote);

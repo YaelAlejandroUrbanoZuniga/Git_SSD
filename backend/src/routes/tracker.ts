@@ -16,7 +16,6 @@ export function createTrackerRouter(deps: Deps): Router {
   router.post('/suppliers/:id/move', write, controller.move); // { newStage }
   router.post('/suppliers/:id/promote-b2b', write, controller.promoteB2B); // Identified → B2B (in Scouting Event)
   router.post('/suppliers/:id/blacklist', write, controller.blacklist); // { reason } — mandatory
-  router.patch('/suppliers/:id/substatus', write, controller.subStatus); // { subStatus, reason? }
 
   return router;
 }

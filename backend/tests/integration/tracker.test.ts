@@ -269,12 +269,12 @@ describe('tracker endpoints', () => {
     expect(mock.blacklistEntry.create).toHaveBeenCalledOnce();
   });
 
-  it('PATCH /:id/substatus "No Go" without reason → 400', async () => {
+  it('PATCH /:id/substatus was removed → 404', async () => {
     const res = await request(buildApp(mock))
       .patch('/api/tracker/suppliers/ps1/substatus')
       .set('Authorization', `Bearer ${token()}`)
       .send({ subStatus: 'No Go' });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
   });
 
   it('GET /api/tracker/suppliers/:id exposes linked scouting events', async () => {

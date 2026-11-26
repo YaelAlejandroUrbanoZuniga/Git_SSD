@@ -3,11 +3,9 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   TRACKER_STAGES,
   TRACKER_STAGE_CONFIG,
-  SUB_STATUSES,
   stageIndex,
   todayISO,
   type TrackerStage,
-  type SubStatus,
 } from '../domain/constants';
 import { BusinessRuleError, NotFoundError, ValidationError } from '../domain/errors';
 import { assertMeaningfulText } from '../domain/textValidation';
@@ -306,12 +304,7 @@ async function ensureStageSatellite(
   }
 }
 
-/**
- * Write-side of a blacklist. Split out of `blacklistSupplier` so a caller that
- * already owns a transaction — `setParkingSubStatus` on "No Go" — can commit the
- * blacklist together with its own writes instead of opening a second one and
- * risking a supplier left "No Go" but still ACTIVE in Parking Lot.
- */
+/** Write-side of a blacklist, split out so it runs inside `blacklistSupplier`'s transaction. */
 async function writeBlacklist(
   tx: Prisma.TransactionClient,
   supplier: { id: string; name: string; stageId: number; stage: { name: string } },
@@ -435,74 +428,6 @@ export async function promoteToB2B(
         role: actor.role,
       },
     });
-  });
-
-  return getTrackerSupplier(prisma, supplierId);
-}
-
-/** Parking sub-status; "No Go" auto-blacklists (reason required). */
-export async function setParkingSubStatus(
-  prisma: PrismaClient,
-  supplierId: string,
-  subStatus: string,
-  actor: AuthUser,
-  reason?: string,
-) {
-  if (!SUB_STATUSES.includes(subStatus as SubStatus)) {
-    throw new ValidationError(`Unknown sub-status: ${subStatus}`);
-  }
-  const isNoGo = subStatus === 'No Go';
-  if (isNoGo && !(reason ?? '').trim()) {
-    // "No Go" auto-blacklists — reason required up front.
-    throw new ValidationError('A reason is required when setting sub-status to "No Go"');
-  }
-  // The full reason rule (the same one blacklistSupplier applies) is enforced
-  // BEFORE any write, so a reason that is present but not meaningful can no
-  // longer leave the supplier tagged "No Go" without the blacklist landing.
-  const blacklistReason = isNoGo ? assertMeaningfulText(reason, 'Rejection reason') : '';
-  const supplier = await prisma.supplier.findUnique({
-    where: { id: supplierId },
-    include: { status: true, stage: true },
-  });
-  if (!supplier) throw new NotFoundError(`Supplier ${supplierId} not found`);
-  if (supplier.status.name !== 'ACTIVE') {
-    throw new BusinessRuleError('Sub-status can only be changed for active suppliers');
-  }
-  if (supplier.stage.name !== 'Parking Lot') {
-    throw new BusinessRuleError('Sub-status applies to suppliers in Parking Lot');
-  }
-
-  // Resolved before the transaction — only needed on the auto-blacklist path.
-  const blacklistedStage = isNoGo
-    ? await prisma.stage.findUniqueOrThrow({ where: { name: 'Blacklisted' } })
-    : null;
-
-  const today = todayISO();
-  await prisma.$transaction(async tx => {
-    await tx.supplier.update({
-      where: { id: supplierId },
-      data: { subStatus: { connect: { name: subStatus } } },
-    });
-    await tx.parkingData.upsert({
-      where: { supplierId },
-      create: { supplier: { connect: { id: supplierId } }, subStatus: { connect: { name: subStatus } } },
-      update: { subStatus: { connect: { name: subStatus } } },
-    });
-    await tx.supplierHistoryEntry.create({
-      data: {
-        supplierId,
-        date: today,
-        action: `Sub-status changed to: ${subStatus}`,
-        user: actor.displayName,
-        role: actor.role,
-      },
-    });
-    if (blacklistedStage) {
-      // Automatic blacklist, in THIS transaction: the sub-status change and the
-      // blacklist are one atomic effect, so a failure can't leave a supplier the
-      // UI shows as rejected while the tracker still counts it as active.
-      await writeBlacklist(tx, supplier, blacklistedStage.id, blacklistReason, actor, today);
-    }
   });
 
   return getTrackerSupplier(prisma, supplierId);

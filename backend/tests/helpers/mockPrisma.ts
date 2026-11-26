@@ -76,6 +76,43 @@ export function asPrisma(mock: MockPrisma): PrismaClient {
   return mock as unknown as PrismaClient;
 }
 
+interface FakeEventParams {
+  id?: string;
+  name?: string;
+  dateStart?: string;
+  dateEnd?: string;
+  location?: string;
+  status?: string;
+  type?: string; // ProductCategory name
+}
+
+/** Full event row (with relations) accepted by eventsService's `toEventDTO`. */
+export function fakeEventRow(params: FakeEventParams = {}) {
+  return {
+    id: params.id ?? 'evt-1',
+    name: params.name ?? 'Test Event',
+    dateStart: params.dateStart ?? '2026-01-01',
+    dateEnd: params.dateEnd ?? '2026-01-02',
+    location: params.location ?? 'CDMX, Mexico',
+    organizer: 'GSM',
+    contactName: null,
+    contactEmail: null,
+    contactPhone: null,
+    status: params.status ?? 'Upcoming',
+    description: '',
+    productCategoryId: 1,
+    productCategory: catRef(1, params.type ?? 'Direct'),
+    objective: '',
+    topCountry: '',
+    supplierEntries: [],
+    b2bMeetings: [],
+    notes: [],
+    _count: { prospects: 0 },
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
 /**
  * Params for fakeSupplierRow. Catalog values are passed as their plain string
  * name (status/stage/etc) — the helper wraps them in the relation shape the

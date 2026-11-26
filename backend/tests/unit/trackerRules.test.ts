@@ -3,7 +3,6 @@ import {
   blacklistSupplier,
   moveSupplierToStage,
   promoteToB2B,
-  setParkingSubStatus,
 } from '../../src/services/trackerService';
 import { deleteSupplier } from '../../src/services/suppliersService';
 import { BusinessRuleError, NotFoundError, ValidationError } from '../../src/domain/errors';
@@ -551,69 +550,6 @@ describe('B2B promotion rules (Scouting Event)', () => {
         data: expect.objectContaining({ action: 'Promoted to B2B phase within Scouting Event' }),
       }),
     );
-  });
-});
-
-describe('parking lot sub-status rules', () => {
-  let mock: MockPrisma;
-
-  beforeEach(() => {
-    mock = createMockPrisma();
-  });
-
-  it('rejects an unknown sub-status', async () => {
-    await expect(
-      setParkingSubStatus(asPrisma(mock), 'ps1', 'Maybe', actor),
-    ).rejects.toBeInstanceOf(ValidationError);
-  });
-
-  it('"No Go" without a reason is rejected before any write', async () => {
-    await expect(
-      setParkingSubStatus(asPrisma(mock), 'ps1', 'No Go', actor),
-    ).rejects.toBeInstanceOf(ValidationError);
-    expect(mock.supplier.update).not.toHaveBeenCalled();
-  });
-
-  it('sub-status only applies in Parking Lot', async () => {
-    mock.supplier.findUnique.mockResolvedValue(fakeSupplierRow({ stage: 'Scouting Event' }));
-    await expect(
-      setParkingSubStatus(asPrisma(mock), 'ps1', 'On Hold', actor),
-    ).rejects.toBeInstanceOf(BusinessRuleError);
-  });
-
-  it('"No Go" with reason auto-blacklists the supplier', async () => {
-    const row = fakeSupplierRow({ stage: 'Parking Lot' });
-    mock.supplier.findUnique.mockResolvedValue(row);
-    mock.stage.findUniqueOrThrow.mockResolvedValue({ id: 6, name: 'Blacklisted' });
-    mock.supplier.update.mockResolvedValue(row);
-    mock.parkingData.upsert.mockResolvedValue({});
-    mock.supplierHistoryEntry.create.mockResolvedValue({});
-    mock.blacklistEntry.create.mockResolvedValue({});
-
-    await setParkingSubStatus(asPrisma(mock), 'ps1', 'No Go', actor, 'Not competitive enough');
-
-    expect(mock.blacklistEntry.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ rejectionReason: 'Not competitive enough' }),
-      }),
-    );
-    expect(mock.supplier.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ status: { connect: { name: 'BLACKLISTED' } } }),
-      }),
-    );
-  });
-
-  it('"Go" does not blacklist', async () => {
-    const row = fakeSupplierRow({ stage: 'Parking Lot' });
-    mock.supplier.findUnique.mockResolvedValue(row);
-    mock.supplier.update.mockResolvedValue(row);
-    mock.parkingData.upsert.mockResolvedValue({});
-    mock.supplierHistoryEntry.create.mockResolvedValue({});
-
-    await setParkingSubStatus(asPrisma(mock), 'ps1', 'Go', actor);
-
-    expect(mock.blacklistEntry.create).not.toHaveBeenCalled();
   });
 });
 

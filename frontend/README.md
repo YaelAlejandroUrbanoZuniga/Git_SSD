@@ -362,11 +362,24 @@ what disappears is the button that would try to persist a change.
 `pages/events/EventDetail.tsx` uses a **narrower** gate than the table above — `role === 'SSD'`
 directly via `usePermissions()`, not the coarser `canWrite` (PM/Buyer can view events but not
 edit them). Both of that page's write controls use it: the header **Edit** button and the
-**event status `<select>`** (Upcoming / Ongoing / Completed / Canceled). The status dropdown
-was previously rendered unconditionally, so a PM/Buyer/SDE got a fully interactive control
-whose every use produced an optimistic change, a 403, a silent revert, and an error toast.
-`EventFormModal.tsx` serves both create and edit — pass an `event` prop to open it pre-filled
-in edit mode, saving through `eventsService.updateEvent`.
+**event status `<select>`** (Upcoming / Ongoing / Completed, plus Canceled — see below). The
+status dropdown was previously rendered unconditionally, so a PM/Buyer/SDE got a fully
+interactive control whose every use produced an optimistic change, a 403, a silent revert, and
+an error toast. `EventFormModal.tsx` serves both create and edit — pass an `event` prop to open
+it pre-filled in edit mode, saving through `eventsService.updateEvent`; it has no status field
+(create always starts `Upcoming`, and status is edited only from `EventDetail`'s own dropdown).
+
+**Canceling an event is a one-way, time-gated action**, matching the backend rule
+(`eventsService.assertCancelable`): events are historical records and are never deleted, and
+`Canceled` can only be reached from `Upcoming`, strictly before the event's own start date. The
+dropdown's `canOfferCanceled(status, dateStart)` only renders the `Canceled` `<option>` when
+that still holds (compared against the browser's local date) — the backend still decides for
+real, so a stale page offering it anyway just gets a 409 with the reason, shown via
+`toast.validationError`. Once an event's status is `Canceled`, the dropdown is replaced by a
+plain read-only badge (`Canceled` is terminal — the backend 409s any further status change).
+Picking `Canceled` opens the shared `ConfirmDialog` ("this cannot be undone … stays in the
+events history") before the patch is sent; the optimistic update/rollback on the `<select>`
+itself is unchanged for every other status.
 
 A 403 from any of these paths no longer reads as a system failure: `ApiError.isUserFixable`
 includes 403, and call sites branch on `ApiError.isPermissionDenied` first to raise

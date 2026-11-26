@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { EventProspect, Prisma, PrismaClient } from '@prisma/client';
 import { todayISO } from '../domain/constants';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
+import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
 import {
   MAX_PROSPECT_IMPORT_ROWS,
   interestDeadline,
@@ -143,7 +143,10 @@ export async function importProspects(
   actor: AuthUser,
   opts?: { sourceFileName?: string },
 ) {
-  await getEventOrThrow(prisma, eventId);
+  const event = await getEventOrThrow(prisma, eventId);
+  if (event.status === 'Canceled') {
+    throw new BusinessRuleError('Cannot import prospects into a canceled event');
+  }
   if (rows.length === 0) throw new ValidationError('The import contains no rows');
   if (rows.length > MAX_PROSPECT_IMPORT_ROWS) {
     throw new ValidationError(

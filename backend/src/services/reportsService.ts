@@ -332,10 +332,10 @@ export async function getRecentActivity(
     }];
   });
 
-  // Events are deletable (eventsService.deleteEvent), so an EVENT_CREATED
-  // audit row's entityId may point at an event that no longer exists — look
-  // the surviving ones up and drop rows whose event is gone rather than
-  // showing stale/fabricated data.
+  // Events can no longer be deleted, but historical audit rows written before
+  // that rule may still point at an event that no longer exists — look the
+  // surviving ones up and drop rows whose event is gone rather than showing
+  // stale/fabricated data.
   const eventIds = eventAuditRows.flatMap(row => (row.entityId ? [row.entityId] : []));
   const events = eventIds.length
     ? await prisma.event.findMany({

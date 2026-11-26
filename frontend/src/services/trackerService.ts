@@ -1,7 +1,7 @@
-import { apiGet, apiGetCached, apiPatch, apiPost } from './api.config';
+import { apiGet, apiGetCached, apiPost } from './api.config';
 import { TERMINAL_STAGE_CONFIG, type StageConfigEntry } from '../constants/stage-config';
 import type { IntelexPhase } from '../constants/intelex-levels';
-import type { SubStatus, SupplierListItem, TrackerStage, TrackerSupplier } from '../types';
+import type { SupplierListItem, TrackerStage, TrackerSupplier } from '../types';
 
 /**
  * Stage colours/icons for the whole app.
@@ -58,13 +58,4 @@ export function promoteSupplierToB2B(supplierId: string): Promise<TrackerSupplie
 /** The backend rejects an empty reason with a 400 — it is mandatory. */
 export function blacklistSupplier(supplierId: string, reason: string): Promise<TrackerSupplier> {
   return apiPost(`/tracker/suppliers/${supplierId}/blacklist`, { reason });
-}
-
-/** Parking Lot sub-status. 'No Go' auto-blacklists and therefore needs a reason. */
-export function setSupplierSubStatus(
-  supplierId: string,
-  subStatus: SubStatus,
-  reason?: string,
-): Promise<TrackerSupplier> {
-  return apiPatch(`/tracker/suppliers/${supplierId}/substatus`, { subStatus, reason });
 }

@@ -10,6 +10,7 @@ import { getSuppliers } from '../../services/suppliersService';
 import { ApiError } from '../../services/api.config';
 import { useToast } from '../../context/ToastContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotesSidePanel } from '../../components/NotesSidePanel';
 import { LoadingState } from '../../components/LoadingState';
 import { PAGE_FETCH_DELAY_MS } from '../../components/loadingDelays';
@@ -35,7 +36,23 @@ const statusColors: Record<EventStatus, string> = {
   Completed: '#6ABF4B',
   Canceled: '#000000',
 };
-const eventStatusOptions: EventStatus[] = ['Upcoming', 'Ongoing', 'Completed', 'Canceled'];
+const nonTerminalStatusOptions: EventStatus[] = ['Upcoming', 'Ongoing', 'Completed'];
+
+/** Local-calendar "today" as `YYYY-MM-DD`, comparable to `dateStart` (same format). */
+function localTodayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Mirrors the backend rule (`eventsService.assertCancelable`): Canceled is only
+ * offered from Upcoming, strictly before the event's own start date. The
+ * backend still decides for real — this only keeps the dropdown from offering
+ * an option the server would 409 on.
+ */
+function canOfferCanceled(status: EventStatus, dateStart: string): boolean {
+  return status === 'Upcoming' && dateStart > localTodayISO();
+}
 
 type TabId = 'general' | 'prospects' | 'suppliers';
 
@@ -156,6 +173,7 @@ export function EventDetail() {
   const [showEdit, setShowEdit] = useState(false);
   const [notes, setNotes] = useState<EventNote[]>([]);
   const [status, setStatus] = useState<EventStatus>('Upcoming');
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -189,8 +207,27 @@ export function EventDetail() {
     setStatus(newStatus);
     updateEvent(currentEvent.id, { status: newStatus }).catch(err => {
       setStatus(previous);
-      toast.systemError(err instanceof ApiError ? err.message : 'The status could not be updated.');
+      if (err instanceof ApiError && err.isPermissionDenied) toast.permissionError();
+      else if (err instanceof ApiError && err.isUserFixable) {
+        toast.validationError('The status could not be changed', err.message);
+      } else {
+        toast.systemError(err instanceof ApiError ? err.message : 'The status could not be updated.');
+      }
     });
+  }
+
+  /** Canceled requires confirmation first (irreversible); every other status applies immediately. */
+  function handleStatusSelect(newStatus: EventStatus) {
+    if (newStatus === 'Canceled') {
+      setConfirmingCancel(true);
+      return;
+    }
+    changeStatus(newStatus);
+  }
+
+  function confirmCancel() {
+    setConfirmingCancel(false);
+    changeStatus('Canceled');
   }
 
   function addNote(text: string) {
@@ -309,19 +346,34 @@ export function EventDetail() {
             it is rendered as a badge in the header block above. Without this gate a
             PM/Buyer/SDE got a fully interactive dropdown whose every use produced an
             optimistic change, a 403, a silent revert and a "technical problem" toast. */}
-        {role === 'SSD' && (
+        {/* Canceled is terminal — once set, it's a read-only badge, not a dropdown. */}
+        {role === 'SSD' && status === 'Canceled' && (
+          <span style={{
+            fontSize: 11, fontWeight: 500, padding: '4px 8px', borderRadius: 4,
+            backgroundColor: BRAND_COLORS.cards, color: statusColors.Canceled,
+            border: `1px solid ${statusColors.Canceled}`, letterSpacing: '0.03em',
+          }}>
+            Canceled
+          </span>
+        )}
+        {role === 'SSD' && status !== 'Canceled' && (
           <select
             value={status}
-            onChange={e => changeStatus(e.target.value as EventStatus)}
+            onChange={e => handleStatusSelect(e.target.value as EventStatus)}
             style={{
               fontSize: 11, fontWeight: 500, padding: '4px 8px', borderRadius: 4,
               backgroundColor: BRAND_COLORS.cards, color: statusColors[status],
               border: `1px solid ${statusColors[status]}`, cursor: 'pointer', outline: 'none', fontFamily: 'inherit',
             }}
           >
-            {eventStatusOptions.map(s => (
+            {nonTerminalStatusOptions.map(s => (
               <option key={s} value={s}>{s}</option>
             ))}
+            {/* Only offered while this event could actually be canceled server-side —
+                see `canOfferCanceled` (mirrors eventsService.assertCancelable). */}
+            {canOfferCanceled(status, currentEvent.dateStart) && (
+              <option value="Canceled">Canceled</option>
+            )}
           </select>
         )}
       </nav>
@@ -390,6 +442,17 @@ export function EventDetail() {
             setEvent(updated);
             setStatus(updated.status);
           }}
+        />
+      )}
+
+      {confirmingCancel && (
+        <ConfirmDialog
+          title="Cancel this event?"
+          message={<>This cannot be undone. <strong style={{ color: '#000000' }}>{currentEvent.name}</strong> will stay
+            in the events history marked as Canceled.</>}
+          confirmLabel="Cancel event"
+          onCancel={() => setConfirmingCancel(false)}
+          onConfirm={confirmCancel}
         />
       )}
     </div>
